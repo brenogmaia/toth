@@ -1,0 +1,7 @@
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.dev"
+pythonpath = ["src"]
+testpaths = ["src"]
+python_files = ["test_*.py"]
+cache_dir = "/tmp/.pytest_cache"
+addopts = "-ra"

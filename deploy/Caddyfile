@@ -1,0 +1,8 @@
+{
+    email contato@garciamaia.com.br
+}
+
+dev.garciamaia.com.br {
+    encode zstd gzip
+    reverse_proxy web:8000
+}
