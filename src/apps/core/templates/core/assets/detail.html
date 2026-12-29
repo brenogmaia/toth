@@ -5,18 +5,28 @@
 <div class="no-print mb-6 flex flex-wrap items-start justify-between gap-4">
     <div>
         <a href="{% url 'core:asset_list' %}" class="text-sm text-slate-500 hover:text-slate-800">← Voltar para Ativos</a>
-        <div class="mt-2 flex items-center gap-3">
+        <div class="mt-2 flex flex-wrap items-center gap-2">
             <h1 class="text-2xl font-bold text-slate-900">{{ asset.name }}</h1>
             <span class="rounded-full px-2.5 py-0.5 text-xs font-medium {% if asset.status == 'active' and asset.is_active %}bg-emerald-100 text-emerald-800{% elif asset.status == 'maintenance' and asset.is_active %}bg-amber-100 text-amber-800{% else %}bg-slate-200 text-slate-700{% endif %}">
                 {{ asset.get_status_display }}
             </span>
+            <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {% if compliance.status == 'up_to_date' %}bg-emerald-100 text-emerald-800{% elif compliance.status == 'due_soon' %}bg-amber-100 text-amber-800{% elif compliance.status == 'overdue' %}bg-red-100 text-red-800{% else %}bg-slate-100 text-slate-700{% endif %}">
+                {{ compliance.label }}
+            </span>
         </div>
         <p class="mt-1 text-sm text-slate-500">
             {{ asset.site.client.name }} · <a href="{% url 'core:site_detail' asset.site.pk %}" class="underline">{{ asset.site.name }}</a>
+            {% if compliance.last_completed_local_str %}
+            · Última execução: {{ compliance.last_completed_local_str }}
+            {% endif %}
         </p>
     </div>
-    {% if request.membership.is_management %}
     <div class="flex flex-wrap gap-2">
+        {% if asset.is_active %}
+        <a href="{% url 'operations:asset_quick_service' asset.pk %}" class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">Atendimento em Campo</a>
+        {% endif %}
+        {% if request.membership.is_management %}
+        <a href="{% url 'operations:recurrence_create' %}?asset={{ asset.pk }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">+ Plano</a>
         <a href="{% url 'core:asset_edit' asset.pk %}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Editar</a>
         {% if asset.is_active %}
         <form method="post" action="{% url 'core:asset_delete' asset.pk %}">
@@ -24,28 +34,95 @@
             <button type="submit" class="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-100">Desativar</button>
         </form>
         {% endif %}
+        {% endif %}
     </div>
-    {% endif %}
 </div>
 
 <div class="grid gap-6 lg:grid-cols-3">
-    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
-        <h2 class="mb-3 text-base font-semibold text-slate-900">Informações do ativo</h2>
-        <dl class="grid gap-3 text-sm sm:grid-cols-2">
-            <div><dt class="text-xs text-slate-500">Código / Patrimônio</dt><dd class="font-medium">{{ asset.code|default:"—" }}</dd></div>
-            <div><dt class="text-xs text-slate-500">Categoria</dt><dd class="font-medium">{{ asset.category|default:"—" }}</dd></div>
-            <div><dt class="text-xs text-slate-500">Unidade</dt><dd class="font-medium">{{ asset.site.name }}</dd></div>
-            <div><dt class="text-xs text-slate-500">Cliente</dt><dd class="font-medium">{{ asset.site.client.name }}</dd></div>
-            <div><dt class="text-xs text-slate-500">Ativo no cadastro</dt><dd class="font-medium">{% if asset.is_active %}Sim{% else %}Não{% endif %}</dd></div>
-            <div><dt class="text-xs text-slate-500">Token público</dt><dd class="font-mono text-xs text-slate-700">{{ asset.public_token }}</dd></div>
-        </dl>
-        <div class="mt-4">
-            <div class="mb-1 text-xs font-medium text-slate-500">Metadados (JSONB)</div>
-            <pre class="overflow-x-auto rounded-lg bg-slate-50 p-3 text-xs text-slate-700">{{ metadata_pretty }}</pre>
+    <div class="space-y-6 lg:col-span-2">
+        <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 class="mb-3 text-base font-semibold text-slate-900">Informações do ativo</h2>
+            <dl class="grid gap-3 text-sm sm:grid-cols-2">
+                <div><dt class="text-xs text-slate-500">Código / Patrimônio</dt><dd class="font-medium">{{ asset.code|default:"—" }}</dd></div>
+                <div><dt class="text-xs text-slate-500">Categoria</dt><dd class="font-medium">{{ asset.category|default:"—" }}</dd></div>
+                <div><dt class="text-xs text-slate-500">Unidade</dt><dd class="font-medium">{{ asset.site.name }}</dd></div>
+                <div><dt class="text-xs text-slate-500">Cliente</dt><dd class="font-medium">{{ asset.site.client.name }}</dd></div>
+                <div><dt class="text-xs text-slate-500">Ativo no cadastro</dt><dd class="font-medium">{% if asset.is_active %}Sim{% else %}Não{% endif %}</dd></div>
+                <div><dt class="text-xs text-slate-500">Token público</dt><dd class="font-mono text-xs text-slate-700">{{ asset.public_token }}</dd></div>
+            </dl>
+            <div class="mt-4">
+                <div class="mb-1 text-xs font-medium text-slate-500">Metadados (JSONB)</div>
+                <pre class="overflow-x-auto rounded-lg bg-slate-50 p-3 text-xs text-slate-700">{{ metadata_pretty }}</pre>
+            </div>
         </div>
+
+        <section class="rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+                <h2 class="text-base font-semibold text-slate-900">Planos de Recorrência</h2>
+                {% if request.membership.is_management %}
+                <a href="{% url 'operations:recurrence_create' %}?asset={{ asset.pk }}" class="text-xs font-semibold text-slate-700 hover:text-slate-900">+ Novo Plano</a>
+                {% endif %}
+            </div>
+            {% if recurrence_plans %}
+            <div class="divide-y divide-slate-100">
+                {% for plan in recurrence_plans %}
+                <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-sm">
+                    <div>
+                        <div class="font-medium text-slate-900">
+                            {{ plan.name }}
+                            {% if not plan.is_active %}<span class="ml-1 text-xs text-slate-400">(Inativo)</span>{% endif %}
+                        </div>
+                        <div class="text-xs text-slate-500">
+                            A cada {{ plan.interval_days }}d (aviso {{ plan.lead_time_days }}d) · Próx. vencimento: {{ plan.next_due_date|date:"d/m/Y" }} · Checklist: {{ plan.checklist_template.name }}
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        {% if plan.is_active %}
+                        <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {% if plan.computed_status == 'overdue' %}bg-red-100 text-red-800{% elif plan.computed_status == 'due_soon' %}bg-amber-100 text-amber-800{% else %}bg-emerald-100 text-emerald-800{% endif %}">
+                            {{ plan.computed_status_label }}
+                        </span>
+                        {% endif %}
+                        {% if request.membership.is_management %}
+                        <a href="{% url 'operations:recurrence_edit' plan.pk %}" class="text-xs font-medium text-slate-600 underline hover:text-slate-900">Editar</a>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="px-5 py-6 text-center text-sm text-slate-500">Nenhum plano de recorrência configurado para este ativo.</div>
+            {% endif %}
+        </section>
+
+        <section class="rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+                <h2 class="text-base font-semibold text-slate-900">Ordens de Serviço Recentes</h2>
+                <a href="{% url 'operations:work_order_list' %}?asset={{ asset.pk }}" class="text-xs font-semibold text-slate-700 hover:text-slate-900">Ver histórico →</a>
+            </div>
+            {% if recent_work_orders %}
+            <div class="divide-y divide-slate-100">
+                {% for wo in recent_work_orders %}
+                <a href="{% url 'operations:work_order_detail' wo.pk %}" class="flex items-center justify-between gap-3 px-5 py-3.5 text-sm hover:bg-slate-50">
+                    <div>
+                        <div class="font-medium text-slate-900">{{ wo.title }}</div>
+                        <div class="text-xs text-slate-500">
+                            {{ wo.get_origin_display }} · {{ wo.created_at|date:"d/m/Y H:i" }}
+                            {% if wo.completed_at %}· Concluída em {{ wo.completed_at|date:"d/m/Y H:i" }}{% endif %}
+                        </div>
+                    </div>
+                    <span class="rounded-full px-2.5 py-0.5 text-xs font-medium {% if wo.status == 'completed' %}bg-emerald-100 text-emerald-800{% elif wo.status == 'in_progress' %}bg-sky-100 text-sky-800{% elif wo.status == 'open' %}bg-amber-100 text-amber-800{% else %}bg-slate-200 text-slate-700{% endif %}">
+                        {{ wo.get_status_display }}
+                    </span>
+                </a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="px-5 py-6 text-center text-sm text-slate-500">Nenhuma ordem de serviço registrada ainda.</div>
+            {% endif %}
+        </section>
     </div>
 
-    <div class="rounded-xl border border-slate-200 bg-white p-5 text-center shadow-sm">
+    <div class="h-fit rounded-xl border border-slate-200 bg-white p-5 text-center shadow-sm">
         <h2 class="text-base font-semibold text-slate-900">Etiqueta QR Code</h2>
         <p class="mt-1 text-xs text-slate-500">{{ asset.name }}{% if asset.code %} ({{ asset.code }}){% endif %}</p>
         <div class="my-4 flex justify-center">

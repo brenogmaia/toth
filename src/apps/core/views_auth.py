@@ -82,6 +82,8 @@ def logout_view(request: HttpRequest) -> HttpResponse:
 @never_cache
 @require_http_methods(["GET", "POST"])
 def magic_link_consume_view(request: HttpRequest, raw_token: str) -> HttpResponse:
+    next_url = _get_safe_redirect(request, fallback="/")
+
     if request.method == "GET":
         inspection = inspect_access_link(raw_token)
         if not inspection.valid:
@@ -103,6 +105,7 @@ def magic_link_consume_view(request: HttpRequest, raw_token: str) -> HttpRespons
                 "has_pin": inspection.user.has_pin,
                 "pin_locked_minutes": inspection.pin_locked_minutes,
                 "error_message": "",
+                "next": next_url if next_url != "/" else "",
             },
         )
         response["Referrer-Policy"] = "no-referrer"
@@ -132,7 +135,7 @@ def magic_link_consume_view(request: HttpRequest, raw_token: str) -> HttpRespons
             request,
             f"Bem-vindo(a), {result.user.full_name}! Sessão ativa por 30 dias.",
         )
-        response = redirect("core:dashboard")
+        response = redirect(next_url)
         response["Referrer-Policy"] = "no-referrer"
         return response
 
@@ -148,6 +151,7 @@ def magic_link_consume_view(request: HttpRequest, raw_token: str) -> HttpRespons
                 "has_pin": result.user.has_pin,
                 "pin_locked_minutes": result.pin_locked_minutes,
                 "error_message": result.message,
+                "next": next_url if next_url != "/" else "",
             },
             status=status_code,
         )

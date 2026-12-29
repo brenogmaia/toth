@@ -1,0 +1,144 @@
+{% extends "core/base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <a href="{% url 'operations:checklist_list' %}" class="text-sm text-slate-500 hover:text-slate-800">← Voltar para Templates</a>
+    <h1 class="mt-2 text-2xl font-bold text-slate-900">{{ page_title }}</h1>
+</div>
+
+<form method="post" class="space-y-6">
+    {% csrf_token %}
+
+    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+        <h2 class="text-base font-semibold text-slate-900">Dados do Template</h2>
+        {% if form.non_field_errors %}
+        <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <div>
+            <label for="{{ form.name.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.name.label }}</label>
+            {{ form.name }}
+            {% if form.name.errors %}<p class="mt-1 text-xs text-red-600">{{ form.name.errors.0 }}</p>{% endif %}
+        </div>
+
+        <div>
+            <label for="{{ form.description.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.description.label }}</label>
+            {{ form.description }}
+            {% if form.description.errors %}<p class="mt-1 text-xs text-red-600">{{ form.description.errors.0 }}</p>{% endif %}
+        </div>
+
+        <label class="flex items-center gap-2 text-sm text-slate-700">
+            {{ form.is_active }}
+            <span>{{ form.is_active.label }}</span>
+        </label>
+
+        <div>
+            <label for="{{ form.metadata.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.metadata.label }}</label>
+            {{ form.metadata }}
+            {% if form.metadata.errors %}<p class="mt-1 text-xs text-red-600">{{ form.metadata.errors.0 }}</p>{% endif %}
+        </div>
+    </div>
+
+    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="text-base font-semibold text-slate-900">Itens do Checklist</h2>
+                <p class="text-xs text-slate-500">Defina ordem, tipo de resposta, obrigatoriedade e exigência de foto.</p>
+            </div>
+            <button type="button" id="add-checklist-item-btn" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                + Adicionar Item
+            </button>
+        </div>
+
+        {{ formset.management_form }}
+        {% if formset.non_form_errors %}
+        <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{{ formset.non_form_errors }}</div>
+        {% endif %}
+
+        <div id="checklist-items-container" class="space-y-3">
+            {% for item_form in formset %}
+            <div class="checklist-item-row rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+                {{ item_form.id }}
+                <div class="grid gap-3 sm:grid-cols-12">
+                    <div class="sm:col-span-2">
+                        <label class="mb-1 block text-xs font-medium text-slate-600">Ordem</label>
+                        {{ item_form.order }}
+                    </div>
+                    <div class="sm:col-span-6">
+                        <label class="mb-1 block text-xs font-medium text-slate-600">Descrição do item</label>
+                        {{ item_form.label }}
+                        {% if item_form.label.errors %}<p class="mt-1 text-xs text-red-600">{{ item_form.label.errors.0 }}</p>{% endif %}
+                    </div>
+                    <div class="sm:col-span-4">
+                        <label class="mb-1 block text-xs font-medium text-slate-600">Tipo</label>
+                        {{ item_form.item_type }}
+                    </div>
+                </div>
+                <div class="mt-3 flex flex-wrap items-center gap-5 text-xs text-slate-700">
+                    <label class="flex items-center gap-1.5">{{ item_form.is_required }} Obrigatório</label>
+                    <label class="flex items-center gap-1.5">{{ item_form.requires_photo }} Exige foto</label>
+                    {% if formset.can_delete %}
+                    <label class="ml-auto flex items-center gap-1.5 text-red-700">{{ item_form.DELETE }} Remover item</label>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <template id="empty-item-template">
+            <div class="checklist-item-row rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+                {{ formset.empty_form.id }}
+                <div class="grid gap-3 sm:grid-cols-12">
+                    <div class="sm:col-span-2">
+                        <label class="mb-1 block text-xs font-medium text-slate-600">Ordem</label>
+                        {{ formset.empty_form.order }}
+                    </div>
+                    <div class="sm:col-span-6">
+                        <label class="mb-1 block text-xs font-medium text-slate-600">Descrição do item</label>
+                        {{ formset.empty_form.label }}
+                    </div>
+                    <div class="sm:col-span-4">
+                        <label class="mb-1 block text-xs font-medium text-slate-600">Tipo</label>
+                        {{ formset.empty_form.item_type }}
+                    </div>
+                </div>
+                <div class="mt-3 flex flex-wrap items-center gap-5 text-xs text-slate-700">
+                    <label class="flex items-center gap-1.5">{{ formset.empty_form.is_required }} Obrigatório</label>
+                    <label class="flex items-center gap-1.5">{{ formset.empty_form.requires_photo }} Exige foto</label>
+                    {% if formset.can_delete %}
+                    <label class="ml-auto flex items-center gap-1.5 text-red-700">{{ formset.empty_form.DELETE }} Remover item</label>
+                    {% endif %}
+                </div>
+            </div>
+        </template>
+    </div>
+
+    <div class="flex justify-end gap-3">
+        <a href="{% url 'operations:checklist_list' %}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancelar</a>
+        <button type="submit" class="rounded-lg bg-slate-900 px-5 py-2 text-sm font-semibold text-white hover:bg-slate-800">Salvar Template</button>
+    </div>
+</form>
+
+<script>
+(function () {
+    const addBtn = document.getElementById("add-checklist-item-btn");
+    const container = document.getElementById("checklist-items-container");
+    const tpl = document.getElementById("empty-item-template");
+    const totalInput = document.getElementById("id_items-TOTAL_FORMS");
+    if (!addBtn || !container || !tpl || !totalInput) return;
+
+    addBtn.addEventListener("click", function () {
+        const idx = parseInt(totalInput.value, 10);
+        const html = tpl.innerHTML.replace(/__prefix__/g, String(idx));
+        const wrapper = document.createElement("div");
+        wrapper.innerHTML = html;
+        const row = wrapper.firstElementChild;
+        const orderInput = row.querySelector('input[name$="-order"]');
+        if (orderInput) orderInput.value = String(idx + 1);
+        container.appendChild(row);
+        totalInput.value = String(idx + 1);
+    });
+})();
+</script>
+{% endblock %}

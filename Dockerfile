@@ -23,8 +23,8 @@ RUN if [ "$INSTALL_DEV" = "true" ]; then \
 COPY --chown=appuser:appuser pyproject.toml ./
 COPY --chown=appuser:appuser src ./src
 
-RUN mkdir -p /app/staticfiles \
-    && chown -R appuser:appuser /app/staticfiles
+RUN mkdir -p /app/staticfiles /app/media \
+    && chown -R appuser:appuser /app/staticfiles /app/media
 
 USER appuser
 

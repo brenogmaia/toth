@@ -89,3 +89,62 @@
   - `GET https://q.garciamaia.com.br/sqAwW5LdIxHLJKtNKzTJbhMYG8celOSV` → `HTTP/2 200` (`Equipamento Central 01 — Passaporte do Ativo`, `x-robots-tag: noindex, nofollow`, `cache-control: no-store`, sem `Set-Cookie`).
 - **Higiene Git (`git status -s`)**:
   - `.env` preservado localmente e devidamente ignorado pelo `.gitignore`; `.env.example` sincronizado.
+
+---
+
+## Fase 2 — Checklists, Recorrência, Ordens de Serviço e Execução em Campo
+
+### Decisões Registradas
+
+1. **Isolamento do domínio operacional em `src/apps/operations/` (100% agnóstico de vertical)**:
+   - Mantido `src/apps/core/` focado em identidade, multi-tenancy e hierarquia de ativos (sem dependências em `core/models.py`), e criado o app modular `src/apps/operations/` preservando `src/apps/verticals/` intacto para a Fase 3.
+   - Pontos de integração de leitura no painel (`/`), ficha do ativo (`/assets/<pk>/`) e passaporte público (`q.garciamaia.com.br`) consomem exclusivamente a interface de leitura pura em `apps/operations/services/compliance.py`.
+2. **Snapshot imutável sem FK para `ChecklistItem` e travamento pós-conclusão**:
+   - `WorkOrderItem` clona `order`, `label`, `item_type`, `is_required` e `requires_photo` na criação da OS mantendo apenas `source_item_id` (UUID solto sem FK), garantindo que edições ou desativações de templates jamais afetem OS existentes.
+   - `WorkOrderItem.is_answered()` valida `is not None` para `boolean_value` e `number_value`, tratando `False` e `0` como respostas válidas.
+   - Imutabilidade pós-conclusão/cancelamento garantida nas views (`409 Conflict`), nos serviços (`WorkOrderLockedError`) e na camada de modelo (`WorkOrder.save()` usando `if not self._state.adding:`, `WorkOrderItem.save()`/`delete()`, `WorkOrderPhoto.save()`/`delete()`).
+   - Validação de `Membership.is_active=True` para `assigned_to` aplicada apenas na criação ou troca de atribuição, evitando bloquear conclusão/cancelamento caso o técnico originalmente atribuído seja desativado posteriormente.
+3. **Motor de recorrência idempotente com `celery-beat`, constraint parcial e fuso da organização**:
+   - Adicionado serviço leve `beat` no `docker-compose.yml` rodando como `appuser` com `--schedule=/tmp/celerybeat-schedule` (evitando erro de escrita em `/app`) e agendamento estático em `CELERY_BEAT_SCHEDULE` (`CELERY_TIMEZONE = "America/Sao_Paulo"`).
+   - Validação `lead_time_days < interval_days` em `RecurrencePlan.clean()` e nos formulários, evitando reentrada imediata em `due_soon` logo após conclusão.
+   - Idempotência garantida em dupla camada: transação com `select_for_update(of=("self",))` (evitando `FOR UPDATE` sobre outer join nullable no PostgreSQL) + `UniqueConstraint` parcial `uniq_ops_active_wo_per_recurrence_plan` para `status IN ('open', 'in_progress')`.
+   - Cálculos de status (`up_to_date`, `due_soon`, `overdue`), geração diária e recálculo de `next_due_date` utilizam `ZoneInfo(organization.timezone)` e filtram toda a cadeia ativa (`Organization`/`Client`/`Site`/`Asset`/`RecurrencePlan`).
+4. **Mídia protegida preparada para R2, compressão Pillow e assinatura em `<canvas>`**:
+   - Adicionado `Pillow==12.3.0` (explicitamente pinado em `requirements.txt`). Fotos são transpostas via `ImageOps.exif_transpose`, convertidas para RGB, redimensionadas para no máximo `1600px` no maior lado e salvas em WebP (~78% de qualidade) sem EXIF, com `max_length=255` nos `ImageField` para acomodar o particionamento `orgs/<org_id>/work_orders/<wo_id>/...`.
+   - Configurado `MEDIA_ROOT=/app/media` e volume persistente `media_data` montado em `web` e `worker` (com diretório criado no `Dockerfile` com ownership `appuser:appuser`), mantendo `STORAGES["default"]` padrão do Django para futura migração transparente para Cloudflare R2.
+   - Nenhuma mídia é servida por Caddy, WhiteNoise ou URLs públicas; views autenticadas `/operations/media/...` validam `request.organization` (`404` cross-tenant ou `FileNotFoundError`) e enviam `Content-Type` estrito, `X-Content-Type-Options: nosniff` e `Cache-Control: private, max-age=300`.
+   - Remoção de foto antes da conclusão exclui o arquivo físico via `transaction.on_commit(...)`; fotos de OS concluídas mantêm retenção longa sem exclusão automática.
+   - Assinatura digital capturada em `<canvas>` HTML5 + JS vanilla (`field_execution.js`, sem Node.js/npm) salva em PNG; assinatura é opcional para concluir a OS, mas exige `signer_name` quando registrada.
+5. **Geolocalização opcional resiliente e preventiva adiantada via QR Code**:
+   - Captura silenciosa via `navigator.geolocation` ao abrir OS sem GPS + botão manual "Capturar / Atualizar GPS"; faixas validadas no servidor (`-90..90`, `-180..180`, `>= 0`), `geo_captured_at` oficial no servidor, preservação automática das coordenadas existentes quando salvamentos posteriores vêm sem GPS, e link "Ver no mapa" apenas na tela interna (100% fora do passaporte público).
+   - Fluxo `/?asset_token=<token>` (inclusive retorno `next` pós-login e pós-link mágico) valida cadeia ativa (`404` cross-tenant/inativo) e redireciona para a tela mobile-first de atendimento rápido, suportando continuar OS aberta em 1 toque ou iniciar nova OS `scanned_qr` vinculada a um `RecurrencePlan` elegível (preventiva adiantada) ou checklist avulso.
+
+### Log de Validação da Fase 2
+
+- **Rebuild preservando volumes (`docker compose up -d --build`, sem `down -v`)**:
+  - Volumes `toth_postgres_data`, `toth_redis_data`, `toth_caddy_data` e `toth_caddy_config` integralmente preservados; novo volume `toth_media_data` criado com permissões `drwxr-xr-x appuser:appuser` validadas (leitura/escrita) em `web` e `worker`.
+  - Todos os **6 serviços** (`db`, `redis`, `web`, `worker`, `beat`, `caddy`) operacionais; apenas `caddy` expõe `80`/`443`; `web`, `worker` e `beat` rodando como `uid=1000(appuser)`.
+- **Migration incremental, Check, Collectstatic e Bootstrap Idempotente**:
+  - `python src/manage.py makemigrations operations`: gerou `src/apps/operations/migrations/0001_initial.py` com os 6 modelos, índices e constraint parcial `uniq_ops_active_wo_per_recurrence_plan`.
+  - `python src/manage.py migrate --noinput`: `Applying operations.0001_initial... OK`.
+  - `python src/manage.py makemigrations --check --dry-run`: `No changes detected`.
+  - `python src/manage.py check`: `System check identified no issues (0 silenced).`
+  - `python src/manage.py collectstatic --noinput`: `130 static files copied to '/app/staticfiles', 130 post-processed.`
+  - `python src/manage.py bootstrap_dev --with-sample-data` (executado 2x): preservou organização, admin, técnico, ativo e `public_token` existentes e garantiu idempotentemente `Inspeção Operacional Padrão`, `Rotina Preventiva Mensal` e `Inspeção Inicial de Exemplo`.
+- **Celery Worker, Beat e Idempotência de Recorrência**:
+  - `docker compose exec -T worker celery -A config inspect ping`: `1 node online` (`OK / pong`).
+  - `beat-1`: iniciado sem erros em `America/Sao_Paulo` usando `--schedule=/tmp/celerybeat-schedule`.
+  - `python src/manage.py generate_due_work_orders` (executado 2x):
+    - 1ª execução: `verificados=1 | elegíveis=1 | criadas=1 | já existentes=0`.
+    - 2ª execução: `verificados=1 | elegíveis=1 | criadas=0 | já existentes=1` (idempotência validada).
+- **Suíte de Testes Automatizados (`docker compose exec -T web pytest -v`)**:
+  - **`40 passed in 9.71s`** (28 da Fase 1 + 12 abrangentes da Fase 2, 0 warnings, 0 failures), cobrindo:
+    - CRUD de checklists, desativação lógica preservando histórico, isolamento multi-tenant e imutabilidade do snapshot `WorkOrderItem`.
+    - Múltiplos planos ativos por ativo, validação `lead_time_days < interval_days` e cross-tenant, cálculo de status no fuso horário da organização, cadeia ativa e idempotência da task Celery / comando / endpoint manual.
+    - Execução completa de OS (`False` e `0` válidos, bloqueio por itens/fotos obrigatórios, conclusão independente de desativação posterior do técnico atribuído), compressão Pillow WebP com `exif_transpose` e remoção de EXIF, limpeza física `on_commit`, assinatura PNG exigindo `signer_name`, geolocalização opcional (faixa, preservação sem sobrescrita e link de mapa), travamento pós-conclusão (`409` + model guards), recálculo do plano de recorrência e isolamento multi-tenant + headers estritos das views de mídia (`404` cross-tenant e `FileNotFoundError`).
+    - Fluxo `/?asset_token=...` (atendimento rápido, preventiva adiantada, `404` cross-tenant/cadeia inativa, retorno `next` pós-login e pós-link mágico), controle de permissões (`technician` recebendo `403` em ações de gestão), passaporte público atualizado (badges `Sem plano/registro`, `Em dia`, `Vencendo`, `Vencido`, última execução, zero `Set-Cookie`, zero vazamento de dados operacionais e bloqueio `404` de `/operations/...` no host `q.`), e idempotência do `bootstrap_dev --with-sample-data`.
+- **HTTPS Ponta a Ponta via Caddy (`dev.garciamaia.com.br` e `q.garciamaia.com.br`)**:
+  - `GET https://dev.garciamaia.com.br/health/` → `HTTP/2 200`.
+  - `GET https://dev.garciamaia.com.br/static/operations/js/field_execution.js` → `HTTP/2 200`.
+  - `GET https://q.garciamaia.com.br/sqAwW5LdIxHLJKtNKzTJbhMYG8celOSV` → `HTTP/2 200` (`Conformidade: Vencendo`, `Última execução concluída`, `x-robots-tag: noindex, nofollow`, `cache-control: no-store`, **zero `Set-Cookie`**).
+  - `GET https://q.garciamaia.com.br/operations/work-orders/` → `HTTP/2 404` (`x-robots-tag: noindex, nofollow`, **zero `Set-Cookie`**).

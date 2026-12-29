@@ -4,6 +4,8 @@ from django.conf import settings
 from django.http import HttpRequest, HttpResponse, HttpResponseNotFound
 from django.template.loader import render_to_string
 
+from apps.operations.services.compliance import get_asset_compliance_summary
+
 from .models import Asset
 
 
@@ -36,8 +38,9 @@ def public_asset_passport(request: HttpRequest, public_token: str) -> HttpRespon
 
     app_base = getattr(settings, "APP_BASE_URL", "https://dev.garciamaia.com.br").rstrip("/")
     tech_access_url = f"{app_base}/?{urlencode({'asset_token': asset.public_token})}"
+    compliance = get_asset_compliance_summary(asset)
 
-    # Lista branca estrita: nunca passar telefones, e-mails, documentos ou metadata interno
+    # Lista branca estrita: nunca passar fotos, assinaturas, GPS, notas, e-mails, documentos ou metadata interno
     passport_context = {
         "passport": {
             "asset_name": asset.name,
@@ -48,6 +51,9 @@ def public_asset_passport(request: HttpRequest, public_token: str) -> HttpRespon
             "site_name": asset.site.name,
             "client_name": asset.site.client.name,
             "organization_name": asset.organization.name,
+            "compliance_status": compliance.status,
+            "compliance_label": compliance.label,
+            "last_completed_at_display": compliance.last_completed_local_str or "Sem registro",
             "tech_access_url": tech_access_url,
         }
     }

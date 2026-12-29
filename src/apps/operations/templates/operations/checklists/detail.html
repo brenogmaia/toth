@@ -1,0 +1,69 @@
+{% extends "core/base.html" %}
+{% block title %}{{ template_obj.name }} — Checklist{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <div>
+        <a href="{% url 'operations:checklist_list' %}" class="text-sm text-slate-500 hover:text-slate-800">← Voltar para Templates</a>
+        <div class="mt-2 flex items-center gap-2">
+            <h1 class="text-2xl font-bold text-slate-900">{{ template_obj.name }}</h1>
+            <span class="rounded-full px-2.5 py-0.5 text-xs font-medium {% if template_obj.is_active %}bg-emerald-100 text-emerald-800{% else %}bg-slate-200 text-slate-700{% endif %}">
+                {% if template_obj.is_active %}Ativo{% else %}Inativo{% endif %}
+            </span>
+        </div>
+        {% if template_obj.description %}
+        <p class="mt-1 text-sm text-slate-600">{{ template_obj.description }}</p>
+        {% endif %}
+    </div>
+    <div class="flex flex-wrap gap-2">
+        <a href="{% url 'operations:checklist_edit' template_obj.pk %}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Editar</a>
+        <form method="post" action="{% url 'operations:checklist_toggle_active' template_obj.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="rounded-lg border px-4 py-2 text-sm font-medium {% if template_obj.is_active %}border-red-200 bg-red-50 text-red-700 hover:bg-red-100{% else %}border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100{% endif %}">
+                {% if template_obj.is_active %}Desativar{% else %}Reativar{% endif %}
+            </button>
+        </form>
+    </div>
+</div>
+
+<div class="grid gap-6 lg:grid-cols-3">
+    <section class="rounded-xl border border-slate-200 bg-white shadow-sm lg:col-span-2">
+        <div class="border-b border-slate-200 px-5 py-4">
+            <h2 class="text-base font-semibold text-slate-900">Itens do Checklist ({{ items|length }})</h2>
+            <p class="text-xs text-slate-500">Alterações aqui valem apenas para novas OS; OS já criadas mantêm o snapshot original.</p>
+        </div>
+        {% if items %}
+        <div class="divide-y divide-slate-100">
+            {% for item in items %}
+            <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-sm">
+                <div>
+                    <span class="mr-2 font-mono text-xs text-slate-400">#{{ item.order }}</span>
+                    <span class="font-medium text-slate-900">{{ item.label }}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span class="rounded bg-slate-100 px-2 py-0.5 font-medium text-slate-700">{{ item.get_item_type_display }}</span>
+                    {% if item.is_required %}
+                    <span class="rounded bg-amber-100 px-2 py-0.5 font-medium text-amber-800">Obrigatório</span>
+                    {% endif %}
+                    {% if item.requires_photo %}
+                    <span class="rounded bg-sky-100 px-2 py-0.5 font-medium text-sky-800">Exige foto</span>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="px-5 py-8 text-center text-sm text-slate-500">Nenhum item cadastrado neste template.</div>
+        {% endif %}
+    </section>
+
+    <div class="h-fit rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="mb-3 text-base font-semibold text-slate-900">Detalhes e Metadados</h2>
+        <div class="mb-3 text-xs text-slate-600">
+            Uso histórico (planos ou OS): <strong>{% if has_historical_usage %}Sim (exclusão lógica obrigatória){% else %}Não{% endif %}</strong>
+        </div>
+        <div class="mb-1 text-xs font-medium text-slate-500">Metadados (JSONB)</div>
+        <pre class="overflow-x-auto rounded-lg bg-slate-50 p-3 text-xs text-slate-700">{{ metadata_pretty }}</pre>
+    </div>
+</div>
+{% endblock %}

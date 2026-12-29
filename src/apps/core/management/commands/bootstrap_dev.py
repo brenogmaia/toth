@@ -1,7 +1,12 @@
+from datetime import timedelta
+
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from apps.core.models import Asset, Client, Membership, Organization, Site, User, UserPhone
+from apps.operations.models import ChecklistItem, ChecklistTemplate, RecurrencePlan, WorkOrder
+from apps.operations.services.timezones import get_organization_localdate
+from apps.operations.services.work_orders import create_work_order
 
 
 class Command(BaseCommand):
@@ -148,9 +153,94 @@ class Command(BaseCommand):
             },
         )
 
+        template, _ = ChecklistTemplate.objects.get_or_create(
+            organization=organization,
+            name="Inspeção Operacional Padrão",
+            defaults={
+                "description": "Checklist genérico de verificação periódica em campo.",
+                "is_active": True,
+                "metadata": {"versao": "1.0"},
+            },
+        )
+        sample_items = [
+            (
+                1,
+                "Inspeção visual geral e integridade física",
+                ChecklistItem.ItemType.OK_NOK_NA,
+                True,
+                True,
+            ),
+            (
+                2,
+                "Área ao redor livre de obstruções e segura",
+                ChecklistItem.ItemType.BOOLEAN,
+                True,
+                False,
+            ),
+            (
+                3,
+                "Leitura principal de referência (valor numérico)",
+                ChecklistItem.ItemType.NUMBER,
+                False,
+                False,
+            ),
+            (
+                4,
+                "Observações adicionais da inspeção",
+                ChecklistItem.ItemType.TEXT,
+                False,
+                False,
+            ),
+        ]
+        for order, label, item_type, is_required, requires_photo in sample_items:
+            ChecklistItem.objects.get_or_create(
+                template=template,
+                order=order,
+                label=label,
+                defaults={
+                    "item_type": item_type,
+                    "is_required": is_required,
+                    "requires_photo": requires_photo,
+                },
+            )
+
+        org_today = get_organization_localdate(organization)
+        plan, _ = RecurrencePlan.objects.get_or_create(
+            organization=organization,
+            asset=asset,
+            name="Rotina Preventiva Mensal",
+            defaults={
+                "checklist_template": template,
+                "interval_days": 30,
+                "lead_time_days": 7,
+                "next_due_date": org_today + timedelta(days=5),
+                "is_active": True,
+                "metadata": {"origem": "bootstrap_dev"},
+            },
+        )
+
+        sample_wo_title = "Inspeção Inicial de Exemplo"
+        sample_wo = WorkOrder.objects.for_organization(organization).filter(
+            asset=asset,
+            title=sample_wo_title,
+        ).first()
+        if sample_wo is None:
+            sample_wo = create_work_order(
+                organization=organization,
+                asset=asset,
+                origin=WorkOrder.Origin.MANUAL_BACKOFFICE,
+                checklist_template=template,
+                assigned_to=tech_user,
+                title=sample_wo_title,
+                scheduled_for=org_today,
+                notes="Ordem de serviço de exemplo gerada pelo bootstrap_dev.",
+            )
+
         self.stdout.write(
             self.style.SUCCESS(
                 f"Dados de exemplo garantidos: Técnico ({sample_phone_e164}), "
-                f"Cliente ({client.name}), Unidade ({site.name}), Ativo ({asset.name} -> {asset.public_url})"
+                f"Cliente ({client.name}), Unidade ({site.name}), "
+                f"Ativo ({asset.name} -> {asset.public_url}), "
+                f"Checklist ({template.name}), Plano ({plan.name}), OS ({sample_wo.title})"
             )
         )

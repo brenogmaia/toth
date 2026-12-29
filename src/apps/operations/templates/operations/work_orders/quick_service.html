@@ -1,0 +1,111 @@
+{% extends "core/base.html" %}
+{% block title %}Atendimento Rápido — {{ asset.name }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-2xl space-y-6">
+    <div class="rounded-2xl border border-slate-200 bg-slate-900 p-5 text-white shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Atendimento via QR Code</span>
+            <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {% if compliance.status == 'up_to_date' %}bg-emerald-500/20 text-emerald-200{% elif compliance.status == 'due_soon' %}bg-amber-500/20 text-amber-200{% elif compliance.status == 'overdue' %}bg-red-500/20 text-red-200{% else %}bg-slate-700 text-slate-200{% endif %}">
+                {{ compliance.label }}
+            </span>
+        </div>
+        <h1 class="mt-2 text-xl font-bold">{{ asset.name }}</h1>
+        <p class="mt-1 text-xs text-slate-300">
+            {% if asset.code %}Código: {{ asset.code }} · {% endif %}
+            {{ asset.site.client.name }} · {{ asset.site.name }}
+        </p>
+        <div class="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-300">
+            <span>Última execução: {{ compliance.last_completed_local_str|default:"Sem registro" }}</span>
+            <a href="{% url 'core:asset_detail' asset.pk %}" class="underline hover:text-white">Ver ficha completa</a>
+        </div>
+    </div>
+
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="text-base font-semibold text-slate-900">Ordens de Serviço em Aberto</h2>
+        <p class="mt-0.5 text-xs text-slate-500">Toque para continuar uma OS já programada ou em andamento.</p>
+
+        {% if active_work_orders %}
+        <div class="mt-4 space-y-3">
+            {% for wo in active_work_orders %}
+            <a
+                href="{% url 'operations:work_order_detail' wo.pk %}"
+                class="flex items-center justify-between gap-3 rounded-xl border-2 border-slate-900 bg-slate-50 p-4 transition hover:bg-slate-100"
+            >
+                <div class="min-w-0">
+                    <div class="font-semibold text-slate-900">{{ wo.title }}</div>
+                    <div class="mt-0.5 text-xs text-slate-600">
+                        {{ wo.get_status_display }} · {{ wo.get_origin_display }}
+                        {% if wo.scheduled_for %}· Prev.: {{ wo.scheduled_for|date:"d/m/Y" }}{% endif %}
+                    </div>
+                </div>
+                <span class="shrink-0 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white">
+                    Continuar →
+                </span>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-5 text-center text-sm text-slate-500">
+            Nenhuma OS aberta ou em andamento para este ativo.
+        </div>
+        {% endif %}
+    </section>
+
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="text-base font-semibold text-slate-900">Abrir e Iniciar Nova OS Agora</h2>
+        <p class="mt-0.5 text-xs text-slate-500">
+            Você pode antecipar uma preventiva vinculada a um plano ativo (que atualizará o próximo vencimento ao concluir) ou abrir um atendimento avulso.
+        </p>
+
+        <form method="post" action="{% url 'operations:asset_start_qr_work_order' asset.pk %}" class="mt-4 space-y-4">
+            {% csrf_token %}
+
+            {% if form.recurrence_plan.field.queryset.exists %}
+            <div>
+                <label for="{{ form.recurrence_plan.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">
+                    {{ form.recurrence_plan.label }}
+                </label>
+                {{ form.recurrence_plan }}
+                <p class="mt-1 text-xs text-slate-500">Ao escolher um plano, o template de checklist dele será usado automaticamente.</p>
+            </div>
+            {% endif %}
+
+            <div>
+                <label for="{{ form.checklist_template.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">
+                    {{ form.checklist_template.label }}
+                </label>
+                {{ form.checklist_template }}
+            </div>
+
+            <div>
+                <label for="{{ form.title.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">
+                    {{ form.title.label }}
+                </label>
+                {{ form.title }}
+            </div>
+
+            <button
+                type="submit"
+                class="w-full rounded-xl bg-emerald-600 px-4 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
+            >
+                Abrir e Iniciar Nova OS (QR Code)
+            </button>
+        </form>
+    </section>
+
+    {% if recent_completed %}
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="text-sm font-semibold text-slate-900">Últimas Execuções Concluídas</h2>
+        <div class="mt-3 divide-y divide-slate-100">
+            {% for wo in recent_completed %}
+            <a href="{% url 'operations:work_order_detail' wo.pk %}" class="flex items-center justify-between py-2.5 text-sm hover:text-slate-900">
+                <span class="font-medium text-slate-800">{{ wo.title }}</span>
+                <span class="text-xs text-slate-500">{{ wo.completed_at|date:"d/m/Y H:i" }}</span>
+            </a>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}

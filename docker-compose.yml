@@ -44,6 +44,7 @@ services:
     volumes:
       - ./src:/app/src
       - ./pyproject.toml:/app/pyproject.toml
+      - media_data:/app/media
     depends_on:
       db:
         condition: service_healthy
@@ -73,6 +74,28 @@ services:
     image: toth-app:dev
     restart: unless-stopped
     command: ["celery", "-A", "config", "worker", "--loglevel=info"]
+    env_file:
+      - .env
+    volumes:
+      - ./src:/app/src
+      - media_data:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - toth_net
+
+  beat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        INSTALL_DEV: "true"
+    image: toth-app:dev
+    restart: unless-stopped
+    command: ["celery", "-A", "config", "beat", "--loglevel=info", "--schedule=/tmp/celerybeat-schedule"]
     env_file:
       - .env
     volumes:
@@ -108,5 +131,6 @@ networks:
 volumes:
   postgres_data:
   redis_data:
+  media_data:
   caddy_data:
   caddy_config:

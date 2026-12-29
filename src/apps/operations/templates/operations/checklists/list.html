@@ -1,0 +1,39 @@
+{% extends "core/base.html" %}
+{% block title %}Templates de Checklist{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Templates de Checklist</h1>
+        <p class="text-sm text-slate-500">Modelos reutilizáveis para geração de snapshot em Ordens de Serviço</p>
+    </div>
+    <a href="{% url 'operations:checklist_create' %}" class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+        + Novo Template
+    </a>
+</div>
+
+<div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    {% if templates %}
+    <div class="divide-y divide-slate-100">
+        {% for tpl in templates %}
+        <a href="{% url 'operations:checklist_detail' tpl.pk %}" class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-slate-50">
+            <div>
+                <div class="font-semibold text-slate-900">{{ tpl.name }}</div>
+                <div class="mt-0.5 text-xs text-slate-500">
+                    {{ tpl.items.count }} item(ns)
+                    {% if tpl.description %} · {{ tpl.description|truncatechars:90 }}{% endif %}
+                </div>
+            </div>
+            <span class="rounded-full px-2.5 py-0.5 text-xs font-medium {% if tpl.is_active %}bg-emerald-100 text-emerald-800{% else %}bg-slate-200 text-slate-700{% endif %}">
+                {% if tpl.is_active %}Ativo{% else %}Inativo{% endif %}
+            </span>
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="px-5 py-10 text-center text-sm text-slate-500">
+        Nenhum template de checklist cadastrado ainda.
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

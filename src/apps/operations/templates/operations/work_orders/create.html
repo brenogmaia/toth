@@ -1,0 +1,65 @@
+{% extends "core/base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <a href="{% url 'operations:work_order_list' %}" class="text-sm text-slate-500 hover:text-slate-800">← Voltar para Ordens de Serviço</a>
+    <h1 class="mt-2 text-2xl font-bold text-slate-900">{{ page_title }}</h1>
+</div>
+
+<form method="post" class="mx-auto max-w-2xl space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+    <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    <div>
+        <label for="{{ form.asset.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.asset.label }}</label>
+        {{ form.asset }}
+        {% if form.asset.errors %}<p class="mt-1 text-xs text-red-600">{{ form.asset.errors.0 }}</p>{% endif %}
+    </div>
+
+    <div class="grid gap-4 sm:grid-cols-2">
+        <div>
+            <label for="{{ form.recurrence_plan.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.recurrence_plan.label }}</label>
+            {{ form.recurrence_plan }}
+            {% if form.recurrence_plan.errors %}<p class="mt-1 text-xs text-red-600">{{ form.recurrence_plan.errors.0 }}</p>{% endif %}
+        </div>
+        <div>
+            <label for="{{ form.checklist_template.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.checklist_template.label }}</label>
+            {{ form.checklist_template }}
+            {% if form.checklist_template.errors %}<p class="mt-1 text-xs text-red-600">{{ form.checklist_template.errors.0 }}</p>{% endif %}
+        </div>
+    </div>
+
+    <div>
+        <label for="{{ form.title.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.title.label }}</label>
+        {{ form.title }}
+        {% if form.title.errors %}<p class="mt-1 text-xs text-red-600">{{ form.title.errors.0 }}</p>{% endif %}
+    </div>
+
+    <div class="grid gap-4 sm:grid-cols-2">
+        <div>
+            <label for="{{ form.assigned_to.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.assigned_to.label }}</label>
+            {{ form.assigned_to }}
+            {% if form.assigned_to.errors %}<p class="mt-1 text-xs text-red-600">{{ form.assigned_to.errors.0 }}</p>{% endif %}
+        </div>
+        <div>
+            <label for="{{ form.scheduled_for.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.scheduled_for.label }}</label>
+            {{ form.scheduled_for }}
+            {% if form.scheduled_for.errors %}<p class="mt-1 text-xs text-red-600">{{ form.scheduled_for.errors.0 }}</p>{% endif %}
+        </div>
+    </div>
+
+    <div>
+        <label for="{{ form.notes.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.notes.label }}</label>
+        {{ form.notes }}
+        {% if form.notes.errors %}<p class="mt-1 text-xs text-red-600">{{ form.notes.errors.0 }}</p>{% endif %}
+    </div>
+
+    <div class="flex justify-end gap-3 pt-2">
+        <a href="{% url 'operations:work_order_list' %}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancelar</a>
+        <button type="submit" class="rounded-lg bg-slate-900 px-5 py-2 text-sm font-semibold text-white hover:bg-slate-800">Criar Ordem de Serviço</button>
+    </div>
+</form>
+{% endblock %}

@@ -20,6 +20,9 @@
 {% else %}
 <form method="post" class="space-y-4">
     {% csrf_token %}
+    {% if next %}
+    <input type="hidden" name="next" value="{{ next }}">
+    {% endif %}
 
     {% if has_pin %}
     <div>

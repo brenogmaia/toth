@@ -2,6 +2,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import environ
+from celery.schedules import crontab
 
 # src/config/settings/base.py -> BASE_DIR = src/, ROOT_DIR = raiz do projeto
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -40,8 +41,9 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    # Apps internos (núcleo agnóstico de vertical)
+    # Apps internos (núcleo e operação agnósticos de vertical)
     "apps.core.apps.CoreConfig",
+    "apps.operations.apps.OperationsConfig",
 ]
 
 MIDDLEWARE = [
@@ -130,6 +132,8 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 STATIC_ROOT = ROOT_DIR / "staticfiles"
+MEDIA_URL = "/_protected_media/"
+MEDIA_ROOT = Path(env("MEDIA_ROOT", default=str(ROOT_DIR / "media")))
 WHITENOISE_USE_FINDERS = DEBUG
 STORAGES = {
     "default": {
@@ -149,5 +153,11 @@ CELERY_RESULT_BACKEND = env("CELERY_RESULT_BACKEND", default=REDIS_URL)
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
-CELERY_TIMEZONE = TIME_ZONE
+CELERY_TIMEZONE = "America/Sao_Paulo"
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_BEAT_SCHEDULE = {
+    "operations-generate-due-recurrence-work-orders-daily": {
+        "task": "apps.operations.tasks.generate_due_recurrence_work_orders",
+        "schedule": crontab(hour=6, minute=0),
+    },
+}

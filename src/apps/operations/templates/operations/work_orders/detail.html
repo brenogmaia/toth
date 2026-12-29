@@ -1,0 +1,411 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}{{ wo.title }} — OS{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-6">
+    <!-- Cabeçalho da OS -->
+    <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <a href="{% url 'operations:work_order_list' %}" class="text-xs font-medium text-slate-500 hover:text-slate-800">← Voltar para Ordens de Serviço</a>
+                <div class="mt-2 flex flex-wrap items-center gap-2">
+                    <h1 class="text-xl font-bold text-slate-900">{{ wo.title }}</h1>
+                    <span class="rounded-full px-3 py-0.5 text-xs font-semibold {% if wo.status == 'completed' %}bg-emerald-100 text-emerald-800{% elif wo.status == 'in_progress' %}bg-sky-100 text-sky-800{% elif wo.status == 'open' %}bg-amber-100 text-amber-800{% else %}bg-slate-200 text-slate-700{% endif %}">
+                        {{ wo.get_status_display }}
+                    </span>
+                </div>
+                <p class="mt-1 text-sm text-slate-600">
+                    <a href="{% url 'core:asset_detail' wo.asset.pk %}" class="font-medium underline">{{ wo.asset.name }}</a>
+                    {% if wo.asset.code %}({{ wo.asset.code }}){% endif %}
+                    · {{ wo.asset.site.client.name }} / {{ wo.asset.site.name }}
+                </p>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+                {% if wo.status == 'open' %}
+                <form method="post" action="{% url 'operations:work_order_start' wo.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700">
+                        Iniciar Execução
+                    </button>
+                </form>
+                {% endif %}
+                {% if not wo.is_locked and request.membership.is_management %}
+                <form method="post" action="{% url 'operations:work_order_cancel' wo.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100">
+                        Cancelar OS
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+
+        <dl class="mt-4 grid grid-cols-2 gap-3 border-t border-slate-100 pt-4 text-xs sm:grid-cols-4">
+            <div><dt class="text-slate-500">Origem</dt><dd class="font-medium text-slate-900">{{ wo.get_origin_display }}</dd></div>
+            <div><dt class="text-slate-500">Atribuída a</dt><dd class="font-medium text-slate-900">{{ wo.assigned_to.full_name|default:"—" }}</dd></div>
+            <div><dt class="text-slate-500">Iniciada em</dt><dd class="font-medium text-slate-900">{% if wo.started_at %}{{ wo.started_at|date:"d/m/Y H:i" }}{% else %}—{% endif %}</dd></div>
+            <div><dt class="text-slate-500">Concluída em</dt><dd class="font-medium text-slate-900">{% if wo.completed_at %}{{ wo.completed_at|date:"d/m/Y H:i" }}{% else %}—{% endif %}</dd></div>
+        </dl>
+
+        {% if wo.recurrence_plan %}
+        <div class="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            Vinculada ao plano <strong>{{ wo.recurrence_plan.name }}</strong> (ciclo de {{ wo.recurrence_plan.interval_days }} dias).
+        </div>
+        {% endif %}
+
+        {% if wo.has_geolocation %}
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900">
+            <span>
+                GPS registrado: <strong>{{ wo.latitude }}, {{ wo.longitude }}</strong>
+                {% if wo.geo_accuracy_m is not None %}(±{{ wo.geo_accuracy_m|floatformat:0 }} m){% endif %}
+                {% if wo.geo_captured_at %} · {{ wo.geo_captured_at|date:"d/m/Y H:i" }}{% endif %}
+            </span>
+            <a href="{{ maps_url }}" target="_blank" rel="noopener" class="font-semibold underline hover:text-emerald-700">
+                Ver no mapa →
+            </a>
+        </div>
+        {% endif %}
+    </div>
+
+    {% if wo.is_locked %}
+    <div class="rounded-xl border border-slate-300 bg-slate-100 px-4 py-3 text-sm text-slate-800">
+        <strong>Registro encerrado ({{ wo.get_status_display }}):</strong> esta Ordem de Serviço está travada para auditoria e não pode mais ser modificada.
+        {% if wo.completed_by %}Concluída por <strong>{{ wo.completed_by.full_name }}</strong>.{% endif %}
+    </div>
+    {% endif %}
+
+    {% if error_messages %}
+    <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <div class="font-semibold">Atenção:</div>
+        <ul class="mt-1 list-disc space-y-1 pl-5">
+            {% for err in error_messages %}
+            <li>{{ err }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <!-- Formulário de Checklist + Notas + Geolocalização -->
+    <form method="post" action="{% url 'operations:work_order_save' wo.pk %}" class="space-y-4">
+        {% csrf_token %}
+
+        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div class="mb-4 flex items-center justify-between">
+                <h2 class="text-base font-semibold text-slate-900">Checklist da Execução</h2>
+                <span class="text-xs text-slate-500">{{ items|length }} item(ns)</span>
+            </div>
+
+            {% if items %}
+            <div class="space-y-4">
+                {% for item in items %}
+                <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="font-medium text-slate-900">
+                            <span class="mr-1 font-mono text-xs text-slate-400">#{{ item.order }}</span>
+                            {{ item.label }}
+                        </div>
+                        <div class="flex flex-wrap gap-1 text-[11px]">
+                            {% if item.is_required %}
+                            <span class="rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">Obrigatório</span>
+                            {% endif %}
+                            {% if item.requires_photo %}
+                            <span class="rounded bg-sky-100 px-2 py-0.5 font-semibold text-sky-800">Foto obrigatória</span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="mt-3">
+                        {% if wo.is_locked %}
+                        <div class="rounded-lg bg-white px-3 py-2 text-sm font-semibold text-slate-900 border border-slate-200">
+                            Resposta: {{ item.display_answer }}
+                        </div>
+                        {% elif item.item_type == 'ok_nok_na' %}
+                        <div class="grid grid-cols-3 gap-2">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="item_{{ item.pk }}_value" value="ok" {% if item.status_value == 'ok' %}checked{% endif %} class="peer sr-only">
+                                <span class="block rounded-lg border border-slate-300 bg-white py-2.5 text-center text-sm font-semibold text-slate-700 peer-checked:border-emerald-600 peer-checked:bg-emerald-600 peer-checked:text-white">OK</span>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="item_{{ item.pk }}_value" value="nok" {% if item.status_value == 'nok' %}checked{% endif %} class="peer sr-only">
+                                <span class="block rounded-lg border border-slate-300 bg-white py-2.5 text-center text-sm font-semibold text-slate-700 peer-checked:border-red-600 peer-checked:bg-red-600 peer-checked:text-white">NOK</span>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="item_{{ item.pk }}_value" value="na" {% if item.status_value == 'na' %}checked{% endif %} class="peer sr-only">
+                                <span class="block rounded-lg border border-slate-300 bg-white py-2.5 text-center text-sm font-semibold text-slate-700 peer-checked:border-slate-700 peer-checked:bg-slate-700 peer-checked:text-white">N/A</span>
+                            </label>
+                        </div>
+                        {% elif item.item_type == 'boolean' %}
+                        <div class="grid grid-cols-2 gap-2">
+                            <label class="cursor-pointer">
+                                <input type="radio" name="item_{{ item.pk }}_value" value="true" {% if item.boolean_value == True %}checked{% endif %} class="peer sr-only">
+                                <span class="block rounded-lg border border-slate-300 bg-white py-2.5 text-center text-sm font-semibold text-slate-700 peer-checked:border-emerald-600 peer-checked:bg-emerald-600 peer-checked:text-white">Sim</span>
+                            </label>
+                            <label class="cursor-pointer">
+                                <input type="radio" name="item_{{ item.pk }}_value" value="false" {% if item.boolean_value == False %}checked{% endif %} class="peer sr-only">
+                                <span class="block rounded-lg border border-slate-300 bg-white py-2.5 text-center text-sm font-semibold text-slate-700 peer-checked:border-red-600 peer-checked:bg-red-600 peer-checked:text-white">Não</span>
+                            </label>
+                        </div>
+                        {% elif item.item_type == 'number' %}
+                        <input
+                            type="number"
+                            step="any"
+                            name="item_{{ item.pk }}_value"
+                            value="{% if item.number_value is not None %}{{ item.number_value }}{% endif %}"
+                            placeholder="Digite o valor numérico"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900"
+                        >
+                        {% else %}
+                        <textarea
+                            name="item_{{ item.pk }}_value"
+                            rows="2"
+                            placeholder="Digite sua resposta"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                        >{{ item.text_value }}</textarea>
+                        {% endif %}
+                    </div>
+
+                    <div class="mt-2.5">
+                        {% if wo.is_locked %}
+                            {% if item.observation %}
+                            <p class="text-xs text-slate-600">Obs.: {{ item.observation }}</p>
+                            {% endif %}
+                        {% else %}
+                        <input
+                            type="text"
+                            name="item_{{ item.pk }}_obs"
+                            value="{{ item.observation }}"
+                            placeholder="Observação opcional deste item"
+                            class="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700"
+                        >
+                        {% endif %}
+                    </div>
+
+                    <!-- Miniaturas das fotos vinculadas a este item -->
+                    {% with item_photos=item.photos.all %}
+                    {% if item_photos %}
+                    <div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {% for photo in item_photos %}
+                        <div class="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                            <a href="{% url 'operations:media_work_order_photo' photo.pk %}" target="_blank" rel="noopener">
+                                <img src="{% url 'operations:media_work_order_photo' photo.pk %}" alt="{{ photo.caption|default:item.label }}" class="h-28 w-full object-cover">
+                            </a>
+                            <div class="flex items-center justify-between gap-1 px-2 py-1 text-[11px] text-slate-600">
+                                <span class="truncate">{{ photo.caption|default:"Foto" }}</span>
+                                {% if not wo.is_locked %}
+                                <button
+                                    type="submit"
+                                    form="delete-photo-{{ photo.pk }}"
+                                    class="font-semibold text-red-600 hover:underline"
+                                >Excluir</button>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                    {% endwith %}
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="text-sm text-slate-500">Esta OS não possui itens de checklist vinculados.</p>
+            {% endif %}
+
+            <!-- Observações gerais e GPS -->
+            <div class="mt-5 space-y-4 border-t border-slate-100 pt-4">
+                <div>
+                    <label for="id_notes" class="mb-1 block text-sm font-medium text-slate-700">Observações Técnicas Gerais</label>
+                    {% if wo.is_locked %}
+                    <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800 whitespace-pre-line">{{ wo.notes|default:"Sem observações." }}</div>
+                    {% else %}
+                    <textarea id="id_notes" name="notes" rows="3" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900" placeholder="Relato técnico, peças substituídas ou recomendações">{{ wo.notes }}</textarea>
+                    {% endif %}
+                </div>
+
+                {% if not wo.is_locked %}
+                <div
+                    id="geo-capture-container"
+                    data-auto-capture="{% if not wo.has_geolocation %}true{% else %}false{% endif %}"
+                    class="rounded-xl border border-slate-200 bg-slate-50 p-3.5"
+                >
+                    <input type="hidden" id="id_latitude" name="latitude" value="">
+                    <input type="hidden" id="id_longitude" name="longitude" value="">
+                    <input type="hidden" id="id_geo_accuracy_m" name="geo_accuracy_m" value="">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="text-xs text-slate-600">
+                            <span class="font-semibold text-slate-800">Localização GPS (opcional):</span>
+                            <span id="geo-status-text">
+                                {% if wo.has_geolocation %}
+                                    Coordenadas já gravadas. Clique para atualizar se desejar.
+                                {% else %}
+                                    Aguardando captura opcional...
+                                {% endif %}
+                            </span>
+                        </div>
+                        <button type="button" id="geo-capture-btn" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                            Capturar / Atualizar GPS
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white hover:bg-slate-800">
+                    Salvar Progresso do Checklist
+                </button>
+                {% endif %}
+            </div>
+        </div>
+    </form>
+
+    <!-- Formulários auxiliares de exclusão de fotos de itens (fora do form principal) -->
+    {% if not wo.is_locked %}
+        {% for item in items %}
+            {% for photo in item.photos.all %}
+            <form id="delete-photo-{{ photo.pk }}" method="post" action="{% url 'operations:work_order_photo_delete' wo.pk photo.pk %}" class="hidden">
+                {% csrf_token %}
+            </form>
+            {% endfor %}
+        {% endfor %}
+    {% endif %}
+
+    <!-- Evidências Fotográficas -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold text-slate-900">Evidências Fotográficas ({{ all_photos_count }})</h2>
+            <span class="text-xs text-slate-500">Compressão automática WebP (máx. 1600px)</span>
+        </div>
+
+        {% if not wo.is_locked %}
+        <form method="post" action="{% url 'operations:work_order_photo_upload' wo.pk %}" enctype="multipart/form-data" class="mt-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+            {% csrf_token %}
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div>
+                    <label for="id_photo_file" class="mb-1 block text-xs font-medium text-slate-700">Foto da câmera ou galeria</label>
+                    <input id="id_photo_file" type="file" name="image" accept="image/*" capture="environment" required class="block w-full text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-900 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white">
+                </div>
+                <div>
+                    <label for="id_photo_item" class="mb-1 block text-xs font-medium text-slate-700">Vincular a um item (opcional)</label>
+                    <select id="id_photo_item" name="work_order_item_id" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900">
+                        <option value="">Evidência geral da OS</option>
+                        {% for item in items %}
+                        <option value="{{ item.pk }}">#{{ item.order }} — {{ item.label }}{% if item.requires_photo %} (Foto obrigatória){% endif %}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <input type="text" name="caption" placeholder="Legenda opcional da foto" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900">
+                <button type="submit" class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">Enviar Foto</button>
+            </div>
+        </form>
+        {% endif %}
+
+        {% if general_photos %}
+        <div class="mt-4">
+            <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Fotos Gerais da OS</h3>
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {% for photo in general_photos %}
+                <div class="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                    <a href="{% url 'operations:media_work_order_photo' photo.pk %}" target="_blank" rel="noopener">
+                        <img src="{% url 'operations:media_work_order_photo' photo.pk %}" alt="{{ photo.caption|default:'Evidência' }}" class="h-32 w-full object-cover">
+                    </a>
+                    <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs text-slate-600">
+                        <span class="truncate">{{ photo.caption|default:"Sem legenda" }}</span>
+                        {% if not wo.is_locked %}
+                        <form method="post" action="{% url 'operations:work_order_photo_delete' wo.pk photo.pk %}">
+                            {% csrf_token %}
+                            <button type="submit" class="font-semibold text-red-600 hover:underline">Excluir</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </section>
+
+    <!-- Assinatura Digital do Responsável Local -->
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="text-base font-semibold text-slate-900">Assinatura do Responsável Local</h2>
+        <p class="mt-0.5 text-xs text-slate-500">Opcional para concluir a OS; ao registrar assinatura, informe o nome do responsável.</p>
+
+        {% if wo.has_signature %}
+        <div class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
+            <div class="text-xs text-slate-700">
+                Assinado por <strong>{{ wo.signer_name }}</strong>
+                {% if wo.signer_document %} · Doc.: {{ wo.signer_document }}{% endif %}
+                {% if wo.signed_at %} · {{ wo.signed_at|date:"d/m/Y H:i" }}{% endif %}
+            </div>
+            <div class="mt-3 rounded-lg border border-slate-200 bg-white p-2">
+                <img src="{% url 'operations:media_work_order_signature' wo.pk %}" alt="Assinatura de {{ wo.signer_name }}" class="mx-auto max-h-36 object-contain">
+            </div>
+        </div>
+        {% endif %}
+
+        {% if not wo.is_locked %}
+        <form id="signature-form" method="post" action="{% url 'operations:work_order_signature_save' wo.pk %}" class="mt-4 space-y-3">
+            {% csrf_token %}
+            <input type="hidden" id="id_signature_data" name="signature_data" value="">
+
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div>
+                    <label for="id_signer_name" class="mb-1 block text-xs font-medium text-slate-700">Nome do responsável *</label>
+                    <input id="id_signer_name" type="text" name="signer_name" value="{{ wo.signer_name }}" required placeholder="Ex.: Carlos Ferreira" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label for="id_signer_document" class="mb-1 block text-xs font-medium text-slate-700">Documento (opcional)</label>
+                    <input id="id_signer_document" type="text" name="signer_document" value="{{ wo.signer_document }}" placeholder="RG, CPF ou matrícula" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+                </div>
+            </div>
+
+            <div>
+                <div class="mb-1 flex items-center justify-between text-xs text-slate-600">
+                    <span>Assine abaixo com o dedo ou mouse</span>
+                    <button type="button" id="signature-clear-btn" class="font-semibold text-slate-700 underline hover:text-slate-900">Limpar</button>
+                </div>
+                <canvas
+                    id="signature-canvas"
+                    class="h-44 w-full touch-none rounded-xl border-2 border-dashed border-slate-300 bg-white"
+                ></canvas>
+            </div>
+
+            <button type="submit" class="w-full rounded-xl border border-slate-900 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-900 hover:text-white">
+                {% if wo.has_signature %}Substituir Assinatura{% else %}Salvar Assinatura{% endif %}
+            </button>
+        </form>
+        {% endif %}
+    </section>
+
+    <!-- Conclusão e Travamento da OS -->
+    {% if not wo.is_locked %}
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="text-base font-semibold text-slate-900">Finalizar Ordem de Serviço</h2>
+        {% if completion_blockers %}
+        <div class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+            <div class="font-semibold">Pendências antes de concluir:</div>
+            <ul class="mt-1 list-disc space-y-1 pl-5">
+                {% for blocker in completion_blockers %}
+                <li>{{ blocker }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% else %}
+        <p class="mt-1 text-xs text-emerald-700">Todos os itens obrigatórios e evidências exigidas foram preenchidos.</p>
+        {% endif %}
+
+        <form method="post" action="{% url 'operations:work_order_complete' wo.pk %}" class="mt-4">
+            {% csrf_token %}
+            <button type="submit" class="w-full rounded-xl bg-emerald-600 px-4 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700">
+                Concluir e Travar Ordem de Serviço
+            </button>
+        </form>
+    </section>
+    {% endif %}
+</div>
+
+{% if not wo.is_locked %}
+<script src="{% static 'operations/js/field_execution.js' %}" defer></script>
+{% endif %}
+{% endblock %}

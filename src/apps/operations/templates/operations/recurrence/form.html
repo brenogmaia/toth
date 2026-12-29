@@ -1,0 +1,87 @@
+{% extends "core/base.html" %}
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <a href="{% url 'operations:recurrence_list' %}" class="text-sm text-slate-500 hover:text-slate-800">← Voltar para Planos de Recorrência</a>
+    <h1 class="mt-2 text-2xl font-bold text-slate-900">{{ page_title }}</h1>
+</div>
+
+<form method="post" class="mx-auto max-w-2xl space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+    {% csrf_token %}
+    {% if form.non_field_errors %}
+    <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    <div>
+        <label for="{{ form.name.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.name.label }}</label>
+        {{ form.name }}
+        {% if form.name.errors %}<p class="mt-1 text-xs text-red-600">{{ form.name.errors.0 }}</p>{% endif %}
+    </div>
+
+    <div class="grid gap-4 sm:grid-cols-2">
+        <div>
+            <label for="{{ form.asset.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.asset.label }}</label>
+            {{ form.asset }}
+            {% if form.asset.errors %}<p class="mt-1 text-xs text-red-600">{{ form.asset.errors.0 }}</p>{% endif %}
+        </div>
+        <div>
+            <label for="{{ form.checklist_template.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.checklist_template.label }}</label>
+            {{ form.checklist_template }}
+            {% if form.checklist_template.errors %}<p class="mt-1 text-xs text-red-600">{{ form.checklist_template.errors.0 }}</p>{% endif %}
+        </div>
+    </div>
+
+    <div>
+        <label for="{{ form.interval_days.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.interval_days.label }}</label>
+        <div class="mb-2 flex flex-wrap gap-1.5">
+            {% for preset in interval_presets %}
+            <button type="button" data-interval-preset="{{ preset }}" class="interval-preset-btn rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200">
+                {{ preset }} dias
+            </button>
+            {% endfor %}
+        </div>
+        {{ form.interval_days }}
+        {% if form.interval_days.errors %}<p class="mt-1 text-xs text-red-600">{{ form.interval_days.errors.0 }}</p>{% endif %}
+    </div>
+
+    <div class="grid gap-4 sm:grid-cols-2">
+        <div>
+            <label for="{{ form.lead_time_days.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.lead_time_days.label }}</label>
+            {{ form.lead_time_days }}
+            <p class="mt-1 text-xs text-slate-500">Deve ser menor que o intervalo (ex.: 7, 15 ou 30 dias).</p>
+            {% if form.lead_time_days.errors %}<p class="mt-1 text-xs text-red-600">{{ form.lead_time_days.errors.0 }}</p>{% endif %}
+        </div>
+        <div>
+            <label for="{{ form.next_due_date.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.next_due_date.label }}</label>
+            {{ form.next_due_date }}
+            {% if form.next_due_date.errors %}<p class="mt-1 text-xs text-red-600">{{ form.next_due_date.errors.0 }}</p>{% endif %}
+        </div>
+    </div>
+
+    <label class="flex items-center gap-2 text-sm text-slate-700">
+        {{ form.is_active }}
+        <span>{{ form.is_active.label }}</span>
+    </label>
+
+    <div>
+        <label for="{{ form.metadata.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.metadata.label }}</label>
+        {{ form.metadata }}
+        {% if form.metadata.errors %}<p class="mt-1 text-xs text-red-600">{{ form.metadata.errors.0 }}</p>{% endif %}
+    </div>
+
+    <div class="flex justify-end gap-3 pt-2">
+        <a href="{% url 'operations:recurrence_list' %}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancelar</a>
+        <button type="submit" class="rounded-lg bg-slate-900 px-5 py-2 text-sm font-semibold text-white hover:bg-slate-800">Salvar Plano</button>
+    </div>
+</form>
+
+<script>
+document.querySelectorAll(".interval-preset-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+        const input = document.getElementById("id_interval_days");
+        if (input) input.value = btn.dataset.intervalPreset;
+    });
+});
+</script>
+{% endblock %}

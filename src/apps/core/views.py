@@ -4,8 +4,10 @@ import redis
 from django.conf import settings
 from django.db import DatabaseError, connection
 from django.http import HttpRequest, HttpResponse, JsonResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET
+
+from apps.operations.services.compliance import get_organization_operational_summary
 
 from .decorators import tenant_login_required
 from .models import Asset, Client, Membership, Site
@@ -66,24 +68,33 @@ def health_check(request: HttpRequest) -> JsonResponse:
 def dashboard(request: HttpRequest) -> HttpResponse:
     org = request.organization
 
-    # Preparado para Fase 2: redireciona diretamente para o ativo quando vier do QR Code
+    # Fluxo pós-QR Code: exige cadeia ativa e pertencimento à organização da sessão (404 caso contrário)
     asset_token = (request.GET.get("asset_token") or "").strip()
     if asset_token:
-        asset = Asset.objects.for_organization(org).filter(public_token=asset_token).first()
-        if asset is not None:
-            return redirect("core:asset_detail", pk=asset.pk)
+        asset = get_object_or_404(
+            Asset.objects.for_organization(org).filter(
+                is_active=True,
+                site__is_active=True,
+                site__client__is_active=True,
+                organization__is_active=True,
+            ),
+            public_token=asset_token,
+        )
+        return redirect("operations:asset_quick_service", pk=asset.pk)
+
+    ops_summary = get_organization_operational_summary(org)
 
     context = {
         "clients_count": Client.objects.for_organization(org).filter(is_active=True).count(),
         "sites_count": Site.objects.for_organization(org).filter(is_active=True).count(),
         "assets_count": Asset.objects.for_organization(org).filter(is_active=True).count(),
         "team_count": Membership.objects.for_organization(org).filter(is_active=True).count(),
+        "ops_summary": ops_summary,
         "recent_assets": (
             Asset.objects.for_organization(org)
             .select_related("site", "site__client")
             .filter(is_active=True)
             .order_by("-created_at")[:5]
         ),
-        "asset_token_not_found": bool(asset_token),
     }
     return render(request, "core/dashboard.html", context)

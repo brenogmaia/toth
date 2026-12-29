@@ -19,6 +19,11 @@
                 </a>
                 <nav class="flex flex-wrap items-center gap-1 text-sm font-medium">
                     <a href="{% url 'core:dashboard' %}" class="rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900">Painel</a>
+                    <a href="{% url 'operations:work_order_list' %}" class="rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900">Ordens de Serviço</a>
+                    <a href="{% url 'operations:recurrence_list' %}" class="rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900">Recorrência</a>
+                    {% if request.membership.is_management %}
+                    <a href="{% url 'operations:checklist_list' %}" class="rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900">Checklists</a>
+                    {% endif %}
                     <a href="{% url 'core:client_list' %}" class="rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900">Clientes</a>
                     <a href="{% url 'core:site_list' %}" class="rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900">Unidades</a>
                     <a href="{% url 'core:asset_list' %}" class="rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900">Ativos</a>

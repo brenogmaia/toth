@@ -1,0 +1,84 @@
+{% extends "core/base.html" %}
+{% block title %}Ordens de Serviço{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Ordens de Serviço</h1>
+        <p class="text-sm text-slate-500">Execução em campo, recorrências e histórico auditável</p>
+    </div>
+    {% if request.membership.is_management %}
+    <a href="{% url 'operations:work_order_create' %}" class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">
+        + Nova OS
+    </a>
+    {% endif %}
+</div>
+
+<form method="get" class="mb-6 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-5">
+    <div>
+        <label class="mb-1 block text-xs font-medium text-slate-600">Status</label>
+        <select name="status" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+            <option value="">Todos</option>
+            <option value="active" {% if selected_status == 'active' %}selected{% endif %}>Abertas / Em andamento</option>
+            {% for val, lbl in status_choices %}
+            <option value="{{ val }}" {% if selected_status == val %}selected{% endif %}>{{ lbl }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div>
+        <label class="mb-1 block text-xs font-medium text-slate-600">Origem</label>
+        <select name="origin" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+            <option value="">Todas</option>
+            {% for val, lbl in origin_choices %}
+            <option value="{{ val }}" {% if selected_origin == val %}selected{% endif %}>{{ lbl }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="sm:col-span-2">
+        <label class="mb-1 block text-xs font-medium text-slate-600">Ativo</label>
+        <select name="asset" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+            <option value="">Todos os ativos</option>
+            {% for a in assets %}
+            <option value="{{ a.pk }}" {% if selected_asset == a.pk|stringformat:"s" %}selected{% endif %}>{{ a.name }} — {{ a.site.name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="flex items-end gap-2">
+        <label class="flex items-center gap-1.5 text-xs text-slate-700">
+            <input type="checkbox" name="mine" value="1" {% if only_mine %}checked{% endif %} class="h-4 w-4 rounded border-slate-300">
+            Minhas OS
+        </label>
+        <button type="submit" class="ml-auto rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">Filtrar</button>
+    </div>
+</form>
+
+<div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    {% if work_orders %}
+    <div class="divide-y divide-slate-100">
+        {% for wo in work_orders %}
+        <a href="{% url 'operations:work_order_detail' wo.pk %}" class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-slate-50">
+            <div class="min-w-0">
+                <div class="font-semibold text-slate-900">{{ wo.title }}</div>
+                <div class="mt-0.5 text-xs text-slate-500">
+                    {{ wo.asset.name }} · {{ wo.asset.site.client.name }} / {{ wo.asset.site.name }}
+                </div>
+                <div class="mt-1 flex flex-wrap gap-2 text-xs text-slate-500">
+                    <span>Origem: {{ wo.get_origin_display }}</span>
+                    {% if wo.scheduled_for %}<span>· Prev.: {{ wo.scheduled_for|date:"d/m/Y" }}</span>{% endif %}
+                    {% if wo.assigned_to %}<span>· Técnico: {{ wo.assigned_to.full_name }}</span>{% endif %}
+                    {% if wo.completed_at %}<span>· Concluída: {{ wo.completed_at|date:"d/m/Y H:i" }}</span>{% endif %}
+                </div>
+            </div>
+            <span class="shrink-0 rounded-full px-3 py-1 text-xs font-semibold {% if wo.status == 'completed' %}bg-emerald-100 text-emerald-800{% elif wo.status == 'in_progress' %}bg-sky-100 text-sky-800{% elif wo.status == 'open' %}bg-amber-100 text-amber-800{% else %}bg-slate-200 text-slate-700{% endif %}">
+                {{ wo.get_status_display }}
+            </span>
+        </a>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="px-5 py-10 text-center text-sm text-slate-500">
+        Nenhuma ordem de serviço encontrada.
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -8,6 +8,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.text import slugify
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from apps.operations.models import RecurrencePlan, WorkOrder
+from apps.operations.services.compliance import get_asset_compliance_summary
+
 from .decorators import role_required, tenant_login_required
 from .forms import AssetForm, ClientForm, SiteForm
 from .models import Asset, Client, Membership, Site
@@ -250,15 +253,38 @@ def asset_create(request: HttpRequest) -> HttpResponse:
 @require_GET
 @tenant_login_required
 def asset_detail(request: HttpRequest, pk) -> HttpResponse:
+    org = request.organization
     asset = get_object_or_404(
-        Asset.objects.for_organization(request.organization).select_related("site", "site__client"),
+        Asset.objects.for_organization(org).select_related("site", "site__client", "organization"),
         pk=pk,
     )
+    compliance = get_asset_compliance_summary(asset)
+    recurrence_plans = list(
+        RecurrencePlan.objects.for_organization(org)
+        .select_related("checklist_template")
+        .filter(asset=asset)
+        .order_by("-is_active", "next_due_date", "name")
+    )
+    for plan in recurrence_plans:
+        plan.organization = org
+        plan.computed_status = plan.get_status()
+        plan.computed_status_label = plan.get_status_label()
+
+    recent_work_orders = list(
+        WorkOrder.objects.for_organization(org)
+        .select_related("assigned_to", "completed_by")
+        .filter(asset=asset)
+        .order_by("-created_at")[:6]
+    )
+
     return render(
         request,
         "core/assets/detail.html",
         {
             "asset": asset,
+            "compliance": compliance,
+            "recurrence_plans": recurrence_plans,
+            "recent_work_orders": recent_work_orders,
             "metadata_pretty": json.dumps(asset.metadata or {}, ensure_ascii=False, indent=2),
         },
     )
