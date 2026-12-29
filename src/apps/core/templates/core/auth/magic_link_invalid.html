@@ -1,0 +1,12 @@
+{% extends "core/base_auth.html" %}
+{% block title %}Link Inválido{% endblock %}
+{% block heading %}Link indisponível{% endblock %}
+
+{% block content %}
+<div class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+    {{ reason }}
+</div>
+<p class="mt-4 text-center text-xs text-slate-500">
+    Solicite um novo link de acesso à gestão da sua organização.
+</p>
+{% endblock %}

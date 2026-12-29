@@ -1,0 +1,47 @@
+<tr id="member-row-{{ item.pk }}" class="hover:bg-slate-50">
+    <td class="px-5 py-3.5">
+        <a href="{% url 'core:team_detail' item.pk %}" class="font-semibold text-slate-900 hover:underline">
+            {{ item.user.full_name }}
+        </a>
+        <div class="text-xs text-slate-500">
+            {% if item.user.email %}{{ item.user.email }}{% else %}Sem e-mail (acesso por link/WhatsApp){% endif %}
+        </div>
+    </td>
+    <td class="px-5 py-3.5 text-slate-700">{{ item.get_role_display }}</td>
+    <td class="px-5 py-3.5">
+        <div class="flex flex-wrap gap-1">
+            {% for phone in item.user.phones.all %}
+            <span class="rounded bg-slate-100 px-2 py-0.5 text-xs {% if not phone.is_active %}line-through text-slate-400{% else %}text-slate-700{% endif %}">
+                {{ phone.phone_e164 }}
+            </span>
+            {% empty %}
+            <span class="text-xs text-slate-400">—</span>
+            {% endfor %}
+        </div>
+    </td>
+    <td class="px-5 py-3.5">
+        <span class="rounded-full px-2.5 py-0.5 text-xs font-medium {% if item.is_active %}bg-emerald-100 text-emerald-800{% else %}bg-red-100 text-red-800{% endif %}">
+            {% if item.is_active %}Ativo{% else %}Desativado{% endif %}
+        </span>
+    </td>
+    <td class="px-5 py-3.5 text-right">
+        <div class="inline-flex items-center gap-2">
+            <a href="{% url 'core:team_detail' item.pk %}" class="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100">
+                Gerenciar
+            </a>
+            {% if item.user_id != request.user.pk %}
+                {% if request.membership.role == 'admin' or item.role != 'admin' %}
+                <button
+                    type="button"
+                    hx-post="{% url 'core:team_toggle_active' item.pk %}"
+                    hx-target="#member-row-{{ item.pk }}"
+                    hx-swap="outerHTML"
+                    class="rounded-md border px-2.5 py-1 text-xs font-medium {% if item.is_active %}border-red-200 text-red-700 hover:bg-red-50{% else %}border-emerald-200 text-emerald-700 hover:bg-emerald-50{% endif %}"
+                >
+                    {% if item.is_active %}Desativar{% else %}Reativar{% endif %}
+                </button>
+                {% endif %}
+            {% endif %}
+        </div>
+    </td>
+</tr>

@@ -1,0 +1,63 @@
+{% extends "core/base.html" %}
+{% block title %}Unidades{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Unidades</h1>
+        <p class="text-sm text-slate-500">Locais físicos vinculados aos clientes</p>
+    </div>
+    {% if request.membership.is_management %}
+    <a href="{% url 'core:site_create' %}" class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">+ Nova Unidade</a>
+    {% endif %}
+</div>
+
+<form method="get" class="mb-4 flex flex-wrap items-center gap-2">
+    <select name="client" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm">
+        <option value="">Todos os clientes</option>
+        {% for c in clients %}
+        <option value="{{ c.pk }}" {% if selected_client == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>
+        {% endfor %}
+    </select>
+    <button type="submit" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Filtrar</button>
+</form>
+
+<div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <tr>
+                    <th class="px-5 py-3">Unidade</th>
+                    <th class="px-5 py-3">Cliente</th>
+                    <th class="px-5 py-3">Cidade/UF</th>
+                    <th class="px-5 py-3">Status</th>
+                    <th class="px-5 py-3 text-right">Ações</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for item in sites %}
+                <tr class="hover:bg-slate-50">
+                    <td class="px-5 py-3.5 font-medium text-slate-900">
+                        <a href="{% url 'core:site_detail' item.pk %}" class="hover:underline">{{ item.name }}</a>
+                    </td>
+                    <td class="px-5 py-3.5 text-slate-600">{{ item.client.name }}</td>
+                    <td class="px-5 py-3.5 text-slate-600">{{ item.city|default:"—" }}{% if item.state %}/{{ item.state }}{% endif %}</td>
+                    <td class="px-5 py-3.5">
+                        <span class="rounded-full px-2.5 py-0.5 text-xs font-medium {% if item.is_active %}bg-emerald-100 text-emerald-800{% else %}bg-slate-200 text-slate-700{% endif %}">
+                            {% if item.is_active %}Ativa{% else %}Inativa{% endif %}
+                        </span>
+                    </td>
+                    <td class="px-5 py-3.5 text-right">
+                        <a href="{% url 'core:site_detail' item.pk %}" class="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100">Detalhes</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="px-5 py-8 text-center text-slate-500">Nenhuma unidade cadastrada.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

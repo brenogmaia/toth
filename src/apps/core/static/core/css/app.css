@@ -1,0 +1,14 @@
+/* Estilos complementares ao Tailwind CSS (servidos via WhiteNoise) */
+.htmx-indicator {
+    display: none;
+}
+.htmx-request .htmx-indicator,
+.htmx-request.htmx-indicator {
+    display: inline-flex;
+}
+
+@media print {
+    .no-print {
+        display: none !important;
+    }
+}

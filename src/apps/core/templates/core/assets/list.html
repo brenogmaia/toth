@@ -1,0 +1,70 @@
+{% extends "core/base.html" %}
+{% block title %}Ativos{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Ativos</h1>
+        <p class="text-sm text-slate-500">Inventário de ativos e etiquetas QR Code</p>
+    </div>
+    {% if request.membership.is_management %}
+    <a href="{% url 'core:asset_create' %}" class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">+ Novo Ativo</a>
+    {% endif %}
+</div>
+
+<form method="get" class="mb-4 flex flex-wrap items-center gap-2">
+    <select name="site" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm">
+        <option value="">Todas as unidades</option>
+        {% for s in sites %}
+        <option value="{{ s.pk }}" {% if selected_site == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.client.name }} — {{ s.name }}</option>
+        {% endfor %}
+    </select>
+    <select name="status" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm">
+        <option value="">Todos os status</option>
+        {% for value, label in status_choices %}
+        <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+    </select>
+    <button type="submit" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">Filtrar</button>
+</form>
+
+<div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <tr>
+                    <th class="px-5 py-3">Ativo</th>
+                    <th class="px-5 py-3">Unidade / Cliente</th>
+                    <th class="px-5 py-3">Categoria</th>
+                    <th class="px-5 py-3">Status</th>
+                    <th class="px-5 py-3 text-right">Ações</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for item in assets %}
+                <tr class="hover:bg-slate-50">
+                    <td class="px-5 py-3.5">
+                        <a href="{% url 'core:asset_detail' item.pk %}" class="font-medium text-slate-900 hover:underline">{{ item.name }}</a>
+                        {% if item.code %}<div class="text-xs text-slate-500">{{ item.code }}</div>{% endif %}
+                    </td>
+                    <td class="px-5 py-3.5 text-slate-600">{{ item.site.name }} · {{ item.site.client.name }}</td>
+                    <td class="px-5 py-3.5 text-slate-600">{{ item.category|default:"—" }}</td>
+                    <td class="px-5 py-3.5">
+                        <span class="rounded-full px-2.5 py-0.5 text-xs font-medium {% if item.status == 'active' and item.is_active %}bg-emerald-100 text-emerald-800{% elif item.status == 'maintenance' and item.is_active %}bg-amber-100 text-amber-800{% else %}bg-slate-200 text-slate-700{% endif %}">
+                            {{ item.get_status_display }}{% if not item.is_active %} (Desativado){% endif %}
+                        </span>
+                    </td>
+                    <td class="px-5 py-3.5 text-right">
+                        <a href="{% url 'core:asset_detail' item.pk %}" class="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100">Detalhes / QR</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="px-5 py-8 text-center text-slate-500">Nenhum ativo cadastrado.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

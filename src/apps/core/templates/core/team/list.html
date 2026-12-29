@@ -1,0 +1,37 @@
+{% extends "core/base.html" %}
+{% block title %}Equipe{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold text-slate-900">Equipe</h1>
+        <p class="text-sm text-slate-500">Gestão de membros, múltiplos telefones e links de acesso de campo</p>
+    </div>
+    <a href="{% url 'core:team_create' %}" class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800">+ Novo Membro</a>
+</div>
+
+<div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <tr>
+                    <th class="px-5 py-3">Membro</th>
+                    <th class="px-5 py-3">Papel</th>
+                    <th class="px-5 py-3">Telefones</th>
+                    <th class="px-5 py-3">Status</th>
+                    <th class="px-5 py-3 text-right">Ações</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 bg-white">
+                {% for item in memberships %}
+                    {% include "core/team/partials/member_row.html" with item=item %}
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="px-5 py-8 text-center text-slate-500">Nenhum membro cadastrado.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "core/base_auth.html" %}
+{% block title %}Entrar{% endblock %}
+{% block heading %}Acesso da Gestão{% endblock %}
+{% block subheading %}
+<p class="mt-1 text-sm text-slate-500">Entre com seu e-mail e senha corporativos</p>
+{% endblock %}
+
+{% block content %}
+<form method="post" class="space-y-4">
+    {% csrf_token %}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+
+    {% if form.non_field_errors %}
+    <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+        {% for err in form.non_field_errors %}{{ err }}{% endfor %}
+    </div>
+    {% endif %}
+
+    <div>
+        <label for="{{ form.email.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.email.label }}</label>
+        {{ form.email }}
+        {% for err in form.email.errors %}<p class="mt-1 text-xs text-red-600">{{ err }}</p>{% endfor %}
+    </div>
+
+    <div>
+        <label for="{{ form.password.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ form.password.label }}</label>
+        {{ form.password }}
+        {% for err in form.password.errors %}<p class="mt-1 text-xs text-red-600">{{ err }}</p>{% endfor %}
+    </div>
+
+    <button type="submit" class="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">
+        Entrar
+    </button>
+</form>
+
+<p class="mt-6 text-center text-xs text-slate-500">
+    Técnico de campo? Solicite seu link de acesso direto pelo WhatsApp da gestão.
+</p>
+{% endblock %}

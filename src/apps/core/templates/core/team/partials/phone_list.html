@@ -1,0 +1,53 @@
+{% if phone_error %}
+<div class="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+    {{ phone_error }}
+</div>
+{% endif %}
+
+{% if phones %}
+<ul class="divide-y divide-slate-100">
+    {% for phone in phones %}
+    <li class="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+        <div>
+            <div class="font-medium {% if not phone.is_active %}line-through text-slate-400{% else %}text-slate-900{% endif %}">
+                {{ phone.phone_e164 }}
+                <span class="ml-1 text-xs font-normal text-slate-500">({{ phone.label }})</span>
+                {% if phone.is_primary %}
+                <span class="ml-1 rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-semibold text-white">Principal</span>
+                {% endif %}
+            </div>
+            <div class="text-xs text-slate-500">
+                {% if phone.is_active %}Ativo{% else %}Inativo{% endif %}
+                {% if phone.verified_at %} · Verificado{% endif %}
+            </div>
+        </div>
+        {% if can_manage %}
+        <div class="flex items-center gap-1.5">
+            {% if not phone.is_primary and phone.is_active %}
+            <button
+                type="button"
+                hx-post="{% url 'core:team_phone_set_primary' member.pk phone.pk %}"
+                hx-target="#phone-list"
+                hx-swap="innerHTML"
+                class="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-100"
+            >
+                Tornar principal
+            </button>
+            {% endif %}
+            <button
+                type="button"
+                hx-post="{% url 'core:team_phone_toggle' member.pk phone.pk %}"
+                hx-target="#phone-list"
+                hx-swap="innerHTML"
+                class="rounded border px-2 py-1 text-xs {% if phone.is_active %}border-red-200 text-red-700 hover:bg-red-50{% else %}border-emerald-200 text-emerald-700 hover:bg-emerald-50{% endif %}"
+            >
+                {% if phone.is_active %}Desativar{% else %}Ativar{% endif %}
+            </button>
+        </div>
+        {% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="text-sm text-slate-500">Nenhum telefone cadastrado para este membro.</p>
+{% endif %}

@@ -1,0 +1,80 @@
+{% extends "core/base_auth.html" %}
+{% block title %}Acesso de Campo{% endblock %}
+{% block heading %}Olá, {{ target_user.full_name }}{% endblock %}
+{% block subheading %}
+<p class="mt-1 text-sm text-slate-500">{{ organization.name }}</p>
+{% endblock %}
+
+{% block content %}
+{% if error_message %}
+<div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800">
+    {{ error_message }}
+</div>
+{% endif %}
+
+{% if pin_locked_minutes %}
+<div class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+    <p class="font-semibold">PIN temporariamente bloqueado</p>
+    <p class="mt-1">Aguarde {{ pin_locked_minutes }} minuto(s) ou peça à gestão para redefinir seu PIN.</p>
+</div>
+{% else %}
+<form method="post" class="space-y-4">
+    {% csrf_token %}
+
+    {% if has_pin %}
+    <div>
+        <label for="id_pin" class="mb-1 block text-sm font-medium text-slate-700">Informe seu PIN (4 a 6 dígitos)</label>
+        <input
+            id="id_pin"
+            name="pin"
+            type="password"
+            inputmode="numeric"
+            pattern="[0-9]{4,6}"
+            minlength="4"
+            maxlength="6"
+            required
+            autofocus
+            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-center text-lg tracking-widest text-slate-900 shadow-sm focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+            placeholder="••••"
+        >
+    </div>
+    {% else %}
+    <div class="rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600">
+        Você ainda não possui PIN cadastrado. Se desejar proteção adicional para próximos links, defina um PIN de 4 a 6 dígitos abaixo (opcional).
+    </div>
+    <div>
+        <label for="id_new_pin" class="mb-1 block text-sm font-medium text-slate-700">Criar PIN (opcional, 4 a 6 dígitos)</label>
+        <input
+            id="id_new_pin"
+            name="new_pin"
+            type="password"
+            inputmode="numeric"
+            pattern="[0-9]{4,6}"
+            minlength="4"
+            maxlength="6"
+            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+            placeholder="Opcional"
+        >
+    </div>
+    <div>
+        <label for="id_new_pin_confirm" class="mb-1 block text-sm font-medium text-slate-700">Confirmar PIN</label>
+        <input
+            id="id_new_pin_confirm"
+            name="new_pin_confirm"
+            type="password"
+            inputmode="numeric"
+            pattern="[0-9]{4,6}"
+            minlength="4"
+            maxlength="6"
+            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+            placeholder="Repita o PIN"
+        >
+    </div>
+    {% endif %}
+
+    <button type="submit" class="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">
+        Confirmar e Entrar
+    </button>
+</form>
+{% endif %}
+{% endblock %}

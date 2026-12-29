@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>{{ passport.asset_name }} — Passaporte do Ativo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-100 px-4 py-8 text-slate-900 antialiased">
+    <main class="mx-auto max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="bg-slate-900 px-6 py-5 text-white">
+            <div class="text-xs font-medium uppercase tracking-wider text-slate-300">Passaporte Público do Ativo</div>
+            <h1 class="mt-1 text-xl font-bold">{{ passport.asset_name }}</h1>
+            {% if passport.asset_code %}
+            <div class="mt-1 text-xs text-slate-300">Código: {{ passport.asset_code }}</div>
+            {% endif %}
+        </div>
+
+        <div class="space-y-4 p-6">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <span class="text-xs font-medium uppercase tracking-wide text-slate-500">Status</span>
+                <span class="rounded-full px-3 py-1 text-xs font-semibold {% if passport.asset_status == 'active' %}bg-emerald-100 text-emerald-800{% elif passport.asset_status == 'maintenance' %}bg-amber-100 text-amber-800{% else %}bg-slate-200 text-slate-700{% endif %}">
+                    {{ passport.asset_status_display }}
+                </span>
+            </div>
+
+            {% if passport.asset_category %}
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3 text-sm">
+                <span class="text-slate-500">Categoria</span>
+                <span class="font-medium text-slate-900">{{ passport.asset_category }}</span>
+            </div>
+            {% endif %}
+
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3 text-sm">
+                <span class="text-slate-500">Unidade</span>
+                <span class="font-medium text-slate-900">{{ passport.site_name }}</span>
+            </div>
+
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3 text-sm">
+                <span class="text-slate-500">Cliente</span>
+                <span class="font-medium text-slate-900">{{ passport.client_name }}</span>
+            </div>
+
+            <div class="flex items-center justify-between pb-1 text-sm">
+                <span class="text-slate-500">Empresa responsável</span>
+                <span class="font-medium text-slate-900">{{ passport.organization_name }}</span>
+            </div>
+
+            <div class="pt-3">
+                <a
+                    href="{{ passport.tech_access_url }}"
+                    class="block w-full rounded-xl bg-slate-900 px-4 py-3 text-center text-sm font-semibold text-white transition hover:bg-slate-800"
+                >
+                    Acesso Técnico
+                </a>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

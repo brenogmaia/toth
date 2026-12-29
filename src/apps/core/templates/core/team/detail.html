@@ -1,0 +1,135 @@
+{% extends "core/base.html" %}
+{% block title %}{{ member.user.full_name }} — Equipe{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <div>
+        <a href="{% url 'core:team_list' %}" class="text-sm text-slate-500 hover:text-slate-800">← Voltar para Equipe</a>
+        <div class="mt-2 flex items-center gap-3">
+            <h1 class="text-2xl font-bold text-slate-900">{{ member.user.full_name }}</h1>
+            <span class="rounded-full px-2.5 py-0.5 text-xs font-medium {% if member.is_active %}bg-emerald-100 text-emerald-800{% else %}bg-red-100 text-red-800{% endif %}">
+                {% if member.is_active %}Ativo{% else %}Desativado{% endif %}
+            </span>
+        </div>
+        <p class="mt-1 text-sm text-slate-500">
+            {{ member.get_role_display }}
+            {% if member.user.email %} · {{ member.user.email }}{% else %} · Sem e-mail cadastrado{% endif %}
+        </p>
+    </div>
+
+    {% if can_manage %}
+    <div class="flex flex-wrap gap-2">
+        <a href="{% url 'core:team_edit' member.pk %}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Editar</a>
+        <form method="post" action="{% url 'core:team_reset_pin' member.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-900 hover:bg-amber-100">
+                Redefinir PIN
+            </button>
+        </form>
+        {% if not is_self %}
+        <form method="post" action="{% url 'core:team_toggle_active' member.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="rounded-lg px-4 py-2 text-sm font-medium text-white {% if member.is_active %}bg-red-600 hover:bg-red-700{% else %}bg-emerald-600 hover:bg-emerald-700{% endif %}">
+                {% if member.is_active %}Revogar / Desativar{% else %}Reativar acesso{% endif %}
+            </button>
+        </form>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<div class="grid gap-6 lg:grid-cols-2">
+    <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="mb-4 flex items-center justify-between">
+            <h2 class="text-base font-semibold text-slate-900">Telefones cadastrados (E.164)</h2>
+            <span class="text-xs text-slate-500">PIN: {% if member.user.has_pin %}Configurado{% else %}Não definido{% endif %}</span>
+        </div>
+
+        <div id="phone-list">
+            {% include "core/team/partials/phone_list.html" with member=member phones=phones can_manage=can_manage %}
+        </div>
+
+        {% if can_manage %}
+        <form
+            method="post"
+            action="{% url 'core:team_phone_add' member.pk %}"
+            hx-post="{% url 'core:team_phone_add' member.pk %}"
+            hx-target="#phone-list"
+            hx-swap="innerHTML"
+            class="mt-5 space-y-3 border-t border-slate-100 pt-4"
+        >
+            {% csrf_token %}
+            <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-500">Adicionar novo telefone</h3>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-slate-700">Telefone (E.164)</label>
+                    {{ phone_form.phone_e164 }}
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-medium text-slate-700">Rótulo</label>
+                    {{ phone_form.label }}
+                </div>
+            </div>
+            <label class="flex items-center gap-2 text-xs text-slate-700">
+                {{ phone_form.is_primary }}
+                <span>Definir como telefone principal</span>
+            </label>
+            <button type="submit" class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">
+                Adicionar telefone
+            </button>
+        </form>
+        {% endif %}
+    </section>
+
+    <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 class="text-base font-semibold text-slate-900">Gerar Link de Acesso (WhatsApp)</h2>
+        <p class="mt-1 text-xs text-slate-500">
+            Gera um link criptográfico de uso único (validade de 30 minutos) para um telefone ativo deste membro.
+        </p>
+
+        {% if can_manage and member.is_active %}
+            {% if active_phones %}
+            <form
+                method="post"
+                action="{% url 'core:team_generate_access_link' member.pk %}"
+                hx-post="{% url 'core:team_generate_access_link' member.pk %}"
+                hx-target="#access-link-result"
+                hx-swap="innerHTML"
+                class="mt-4 space-y-3"
+            >
+                {% csrf_token %}
+                <div>
+                    <label for="id_phone_select" class="mb-1 block text-xs font-medium text-slate-700">Escolha um telefone ativo</label>
+                    <select id="id_phone_select" name="phone_id" required class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900">
+                        {% for phone in active_phones %}
+                        <option value="{{ phone.pk }}">{{ phone.phone_e164 }} — {{ phone.label }}{% if phone.is_primary %} (Principal){% endif %}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
+                    Gerar link de acesso
+                </button>
+            </form>
+            {% else %}
+            <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                Cadastre ou ative ao menos um telefone E.164 antes de gerar um link de acesso.
+            </div>
+            {% endif %}
+        {% elif not member.is_active %}
+            <div class="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+                Este membro está desativado. Reative o vínculo para gerar links de acesso.
+            </div>
+        {% else %}
+            <div class="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+                Apenas administradores podem gerenciar este usuário.
+            </div>
+        {% endif %}
+
+        <div id="access-link-result" class="mt-4">
+            {% if generated %}
+                {% include "core/team/partials/access_link_box.html" with generated=generated phone=generated_phone member=member %}
+            {% endif %}
+        </div>
+    </section>
+</div>
+{% endblock %}

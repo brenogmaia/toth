@@ -1,0 +1,61 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Toth{% endblock %} — {{ request.organization.name }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="{% static 'core/js/htmx.min.js' %}" defer></script>
+    <link rel="stylesheet" href="{% static 'core/css/app.css' %}">
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 antialiased" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+    <header class="no-print border-b border-slate-200 bg-white">
+        <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
+            <div class="flex items-center gap-6">
+                <a href="{% url 'core:dashboard' %}" class="flex items-center gap-2 font-bold text-slate-900">
+                    <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-sm text-white">T</span>
+                    <span>Toth</span>
+                </a>
+                <nav class="flex flex-wrap items-center gap-1 text-sm font-medium">
+                    <a href="{% url 'core:dashboard' %}" class="rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900">Painel</a>
+                    <a href="{% url 'core:client_list' %}" class="rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900">Clientes</a>
+                    <a href="{% url 'core:site_list' %}" class="rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900">Unidades</a>
+                    <a href="{% url 'core:asset_list' %}" class="rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900">Ativos</a>
+                    {% if request.membership.is_management %}
+                    <a href="{% url 'core:team_list' %}" class="rounded-md px-3 py-1.5 text-slate-700 hover:bg-slate-100 hover:text-slate-900">Equipe</a>
+                    {% endif %}
+                </nav>
+            </div>
+            <div class="flex items-center gap-3 text-sm">
+                <div class="text-right">
+                    <div class="font-semibold text-slate-900">{{ request.user.full_name }}</div>
+                    <div class="text-xs text-slate-500">
+                        {{ request.organization.name }} · {{ request.membership.get_role_display }}
+                    </div>
+                </div>
+                <form method="post" action="{% url 'core:logout' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100">
+                        Sair
+                    </button>
+                </form>
+            </div>
+        </div>
+    </header>
+
+    <main class="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        {% if messages %}
+        <div class="no-print mb-6 space-y-2">
+            {% for message in messages %}
+            <div class="rounded-lg border px-4 py-3 text-sm {% if message.tags == 'error' %}border-red-200 bg-red-50 text-red-800{% elif message.tags == 'warning' %}border-amber-200 bg-amber-50 text-amber-800{% elif message.tags == 'success' %}border-emerald-200 bg-emerald-50 text-emerald-800{% else %}border-slate-200 bg-white text-slate-800{% endif %}">
+                {{ message }}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+    </main>
+</body>
+</html>

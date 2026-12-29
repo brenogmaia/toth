@@ -1,0 +1,28 @@
+{% if error_message %}
+<div class="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+    {{ error_message }}
+</div>
+{% elif generated %}
+<div class="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+    <div class="text-xs font-semibold text-emerald-900">
+        Link de acesso gerado para {{ phone.phone_e164 }} (uso único · expira em 30 min)
+    </div>
+    <input
+        type="text"
+        readonly
+        value="{{ generated.magic_url }}"
+        onclick="this.select()"
+        class="w-full rounded-lg border border-emerald-300 bg-white px-3 py-2 font-mono text-xs text-slate-800"
+    >
+    <div class="flex flex-wrap gap-2">
+        <a
+            href="{{ generated.whatsapp_url }}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+        >
+            Enviar pelo WhatsApp (wa.me)
+        </a>
+    </div>
+</div>
+{% endif %}

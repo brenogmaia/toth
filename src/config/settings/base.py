@@ -1,4 +1,5 @@
 from pathlib import Path
+from urllib.parse import urlparse
 
 import environ
 
@@ -23,6 +24,11 @@ CSRF_TRUSTED_ORIGINS = env.list(
     default=[],
 )
 
+# URLs públicas da aplicação e do passaporte QR Code
+APP_BASE_URL = env("APP_BASE_URL", default="https://dev.garciamaia.com.br").rstrip("/")
+QR_BASE_URL = env("QR_BASE_URL", default="https://q.garciamaia.com.br").rstrip("/")
+QR_HOST = (urlparse(QR_BASE_URL).hostname or "q.garciamaia.com.br").lower()
+
 # Suporte a proxy reverso HTTPS (Caddy)
 USE_X_FORWARDED_HOST = True
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
@@ -41,11 +47,13 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    "apps.core.middleware.PublicQRHostMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "apps.core.middleware.TenantContextMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
@@ -87,6 +95,27 @@ else:
 
 DATABASES["default"]["CONN_MAX_AGE"] = env.int("DB_CONN_MAX_AGE", default=60)
 
+AUTH_USER_MODEL = "core.User"
+AUTHENTICATION_BACKENDS = [
+    "apps.core.auth_backends.EmailAuthenticationBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
+
+LOGIN_URL = "/login/"
+LOGIN_REDIRECT_URL = "/"
+LOGOUT_REDIRECT_URL = "/login/"
+
+# Isolamento estrito de cookies (host-only, sem compartilhar sessão entre subdomínios)
+SESSION_COOKIE_DOMAIN = None
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+
+# Parâmetros de segurança de autenticação em campo
+MAGIC_LINK_TTL_MINUTES = env.int("MAGIC_LINK_TTL_MINUTES", default=30)
+MAGIC_LINK_SESSION_AGE_SECONDS = 60 * 60 * 24 * 30
+PIN_MAX_FAILED_ATTEMPTS = 5
+PIN_LOCK_DURATION_MINUTES = 15
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
@@ -101,6 +130,15 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 STATIC_ROOT = ROOT_DIR / "staticfiles"
+WHITENOISE_USE_FINDERS = DEBUG
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
+    },
+}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
