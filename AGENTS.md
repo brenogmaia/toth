@@ -34,4 +34,5 @@ Não introduzir frameworks, bancos ou runtimes fora desta stack sem decisão arq
 - **Sempre manter `.env.example` atualizado** sempre que qualquer variável de ambiente for criada, renomeada ou removida.
 - **Sempre pinar versões explicitamente (`==`)** em `requirements.txt` e `requirements-dev.txt`.
 - **Sempre rodar `pytest`** (`docker compose exec web pytest`) e garantir que todos os testes passam antes de concluir qualquer tarefa.
+- **Sempre reiniciar `web`, `worker` e `beat`** (`docker compose restart web worker beat`) após qualquer edição de código Python em `src/` antes da validação final (mesmo com bind mount `./src:/app/src`, o Gunicorn e os processos Celery mantêm o código anterior em memória até serem reiniciados).
 - Registrar decisões técnicas relevantes e evidências de validação em `docs/02_decisoes_e_testes.md`.

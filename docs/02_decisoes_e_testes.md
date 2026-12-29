@@ -148,3 +148,7 @@
   - `GET https://dev.garciamaia.com.br/static/operations/js/field_execution.js` → `HTTP/2 200`.
   - `GET https://q.garciamaia.com.br/sqAwW5LdIxHLJKtNKzTJbhMYG8celOSV` → `HTTP/2 200` (`Conformidade: Vencendo`, `Última execução concluída`, `x-robots-tag: noindex, nofollow`, `cache-control: no-store`, **zero `Set-Cookie`**).
   - `GET https://q.garciamaia.com.br/operations/work-orders/` → `HTTP/2 404` (`x-robots-tag: noindex, nofollow`, **zero `Set-Cookie`**).
+- **Incidente operacional pós-validação e lição aprendida (reload de processos Python em memória)**:
+  - No teste real pelo celular, o upload de foto e a assinatura dispararam `SuspiciousFileOperation` apesar de `models.py`, `0001_initial.py` e as colunas PostgreSQL (`operations_workorderphoto.image` e `operations_workorder.signature_image`) já estarem em `varchar(255)`: o Gunicorn em `toth-web-1` (e os processos Celery) ainda mantinha em memória a definição anterior (`max_length=100`) carregada antes da última edição em `models.py`.
+  - **Correção aplicada**: confirmadas as colunas `character_maximum_length = 255` no PostgreSQL, reiniciados os serviços Python (`docker compose restart web worker beat`, preservando volumes), validado `max_length == 255` em `web`, `celery inspect ping` (`OK / pong`) e `pytest -v` (`40 passed in 9.98s`).
+  - **Regra formalizada em `AGENTS.md`**: sempre executar `docker compose restart web worker beat` após qualquer alteração em código Python antes da validação final.
