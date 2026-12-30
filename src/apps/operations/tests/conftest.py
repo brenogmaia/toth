@@ -226,11 +226,15 @@ def make_test_jpeg_upload(
     return SimpleUploadedFile(filename, buffer.getvalue(), content_type="image/jpeg")
 
 
-def make_signature_data_url(*, blank: bool = False) -> str:
+def make_signature_data_url(*, blank: bool = False, variant: int = 1) -> str:
     img = Image.new("RGBA", (320, 120), (255, 255, 255, 0))
     if not blank:
         draw = ImageDraw.Draw(img)
-        draw.line([(20, 60), (140, 30), (280, 90)], fill=(15, 23, 42, 255), width=4)
+        if variant == 1:
+            draw.line([(20, 60), (140, 30), (280, 90)], fill=(15, 23, 42, 255), width=4)
+        else:
+            draw.line([(30, 100), (160, 20), (290, 40)], fill=(15, 23, 42, 255), width=6)
+            draw.ellipse([120, 40, 200, 95], outline=(15, 23, 42, 255), width=4)
     buffer = io.BytesIO()
     img.save(buffer, format="PNG")
     encoded = base64.b64encode(buffer.getvalue()).decode("ascii")

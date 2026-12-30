@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load static %}
+{% load static l10n %}
 {% block title %}{{ wo.title }} — OS{% endblock %}
 
 {% block content %}
@@ -58,11 +58,11 @@
         {% if wo.has_geolocation %}
         <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900">
             <span>
-                GPS registrado: <strong>{{ wo.latitude }}, {{ wo.longitude }}</strong>
-                {% if wo.geo_accuracy_m is not None %}(±{{ wo.geo_accuracy_m|floatformat:0 }} m){% endif %}
+                GPS registrado: <strong>{{ wo.latitude|unlocalize }}, {{ wo.longitude|unlocalize }}</strong>
+                {% if wo.geo_accuracy_m is not None %}(±{{ wo.geo_accuracy_m|floatformat:0|unlocalize }} m){% endif %}
                 {% if wo.geo_captured_at %} · {{ wo.geo_captured_at|date:"d/m/Y H:i" }}{% endif %}
             </span>
-            <a href="{{ maps_url }}" target="_blank" rel="noopener" class="font-semibold underline hover:text-emerald-700">
+            <a href="https://www.google.com/maps?q={{ wo.latitude|unlocalize }},{{ wo.longitude|unlocalize }}" target="_blank" rel="noopener" class="font-semibold underline hover:text-emerald-700">
                 Ver no mapa →
             </a>
         </div>
@@ -151,8 +151,9 @@
                         <input
                             type="number"
                             step="any"
+                            inputmode="decimal"
                             name="item_{{ item.pk }}_value"
-                            value="{% if item.number_value is not None %}{{ item.number_value }}{% endif %}"
+                            value="{{ item.number_input_value|unlocalize }}"
                             placeholder="Digite o valor numérico"
                             class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900"
                         >
@@ -287,29 +288,40 @@
                 <div>
                     <label for="id_photo_item" class="mb-1 block text-xs font-medium text-slate-700">Vincular a um item (opcional)</label>
                     <select id="id_photo_item" name="work_order_item_id" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900">
-                        <option value="">Evidência geral da OS</option>
+                        <option value="" data-caption="Evidência geral">Evidência geral da OS</option>
                         {% for item in items %}
-                        <option value="{{ item.pk }}">#{{ item.order }} — {{ item.label }}{% if item.requires_photo %} (Foto obrigatória){% endif %}</option>
+                        <option value="{{ item.pk }}" data-caption="{{ item.label|truncatechars:60 }}">#{{ item.order }} — {{ item.label }}{% if item.requires_photo %} (Foto obrigatória){% endif %}</option>
                         {% endfor %}
                     </select>
                 </div>
             </div>
             <div class="flex flex-wrap gap-2">
-                <input type="text" name="caption" placeholder="Legenda opcional da foto" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900">
+                <input id="id_photo_caption" type="text" name="caption" placeholder="Legenda opcional da foto" class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900">
                 <button type="submit" class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">Enviar Foto</button>
             </div>
         </form>
         {% endif %}
 
-        {% if general_photos %}
-        <div class="mt-4">
-            <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Fotos Gerais da OS</h3>
+        {% if all_photos %}
+        <div id="work-order-photo-gallery" class="mt-4">
+            <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Galeria da OS ({{ all_photos_count }})</h3>
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {% for photo in general_photos %}
-                <div class="overflow-hidden rounded-lg border border-slate-200 bg-white">
+                {% for photo in all_photos %}
+                <div class="flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white">
                     <a href="{% url 'operations:media_work_order_photo' photo.pk %}" target="_blank" rel="noopener">
                         <img src="{% url 'operations:media_work_order_photo' photo.pk %}" alt="{{ photo.caption|default:'Evidência' }}" class="h-32 w-full object-cover">
                     </a>
+                    <div class="px-2.5 pt-2">
+                        {% if photo.work_order_item %}
+                        <span class="inline-block max-w-full truncate rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800" title="#{{ photo.work_order_item.order }} {{ photo.work_order_item.label }}">
+                            #{{ photo.work_order_item.order }} {{ photo.work_order_item.label|truncatechars:36 }}
+                        </span>
+                        {% else %}
+                        <span class="inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                            Geral
+                        </span>
+                        {% endif %}
+                    </div>
                     <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs text-slate-600">
                         <span class="truncate">{{ photo.caption|default:"Sem legenda" }}</span>
                         {% if not wo.is_locked %}
@@ -339,7 +351,7 @@
                 {% if wo.signed_at %} · {{ wo.signed_at|date:"d/m/Y H:i" }}{% endif %}
             </div>
             <div class="mt-3 rounded-lg border border-slate-200 bg-white p-2">
-                <img src="{% url 'operations:media_work_order_signature' wo.pk %}" alt="Assinatura de {{ wo.signer_name }}" class="mx-auto max-h-36 object-contain">
+                <img src="{% url 'operations:media_work_order_signature' wo.pk %}{% if wo.signed_at %}?v={{ wo.signed_at|date:'U' }}{{ wo.signed_at|date:'u' }}{% endif %}" alt="Assinatura de {{ wo.signer_name }}" class="mx-auto max-h-36 object-contain">
             </div>
         </div>
         {% endif %}

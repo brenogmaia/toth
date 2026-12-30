@@ -39,11 +39,20 @@
 
         canvas.addEventListener("pointerdown", function (evt) {
             evt.preventDefault();
-            canvas.setPointerCapture(evt.pointerId);
+            if (canvas.setPointerCapture) {
+                try {
+                    canvas.setPointerCapture(evt.pointerId);
+                } catch (_) {
+                    // Alguns navegadores mobile rejeitam pointer capture em containers roláveis
+                }
+            }
             drawing = true;
             const pos = getPos(evt);
             ctx.beginPath();
             ctx.moveTo(pos.x, pos.y);
+            ctx.lineTo(pos.x + 0.1, pos.y + 0.1);
+            ctx.stroke();
+            hasStrokes = true;
         });
 
         canvas.addEventListener("pointermove", function (evt) {
@@ -59,8 +68,14 @@
             if (!drawing) return;
             drawing = false;
             ctx.closePath();
-            if (evt && canvas.hasPointerCapture && canvas.hasPointerCapture(evt.pointerId)) {
-                canvas.releasePointerCapture(evt.pointerId);
+            if (evt && canvas.hasPointerCapture) {
+                try {
+                    if (canvas.hasPointerCapture(evt.pointerId)) {
+                        canvas.releasePointerCapture(evt.pointerId);
+                    }
+                } catch (_) {
+                    // Ignora caso o ponteiro já tenha sido liberado
+                }
             }
         }
 
@@ -142,8 +157,54 @@
         }
     }
 
+    function initPhotoCaptionAutofill() {
+        const select = document.getElementById("id_photo_item");
+        const captionInput = document.getElementById("id_photo_caption");
+        if (!select || !captionInput) return;
+
+        function getSuggestedCaption() {
+            const option = select.options[select.selectedIndex];
+            if (!option) return "Evidência geral";
+            return (option.dataset.caption || "Evidência geral").trim();
+        }
+
+        function applySuggestion() {
+            const currentValue = captionInput.value.trim();
+            const lastAuto = (captionInput.dataset.lastAutoCaption || "").trim();
+            const isAutofilled = captionInput.dataset.autofilled === "true";
+
+            if (currentValue === "" || (isAutofilled && currentValue === lastAuto)) {
+                const suggestion = getSuggestedCaption();
+                captionInput.value = suggestion;
+                captionInput.dataset.lastAutoCaption = suggestion;
+                captionInput.dataset.autofilled = "true";
+            }
+        }
+
+        // Pré-preenche ao abrir se o campo iniciar vazio
+        if (captionInput.value.trim() === "") {
+            const initialSuggestion = getSuggestedCaption();
+            captionInput.value = initialSuggestion;
+            captionInput.dataset.lastAutoCaption = initialSuggestion;
+            captionInput.dataset.autofilled = "true";
+        } else {
+            captionInput.dataset.autofilled = "false";
+        }
+
+        captionInput.addEventListener("input", function () {
+            const currentValue = captionInput.value.trim();
+            const lastAuto = (captionInput.dataset.lastAutoCaption || "").trim();
+            if (currentValue !== lastAuto) {
+                captionInput.dataset.autofilled = "false";
+            }
+        });
+
+        select.addEventListener("change", applySuggestion);
+    }
+
     document.addEventListener("DOMContentLoaded", function () {
         initSignaturePad();
         initGeolocation();
+        initPhotoCaptionAutofill();
     });
 })();

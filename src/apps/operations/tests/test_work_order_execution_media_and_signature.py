@@ -216,7 +216,7 @@ def test_full_work_order_execution_pillow_compression_gps_signature_lock_and_med
     assert resp_sig_a.status_code == 200
     assert resp_sig_a["Content-Type"] == "image/png"
     assert resp_sig_a["X-Content-Type-Options"] == "nosniff"
-    assert resp_sig_a["Cache-Control"] == "private, max-age=300"
+    assert resp_sig_a["Cache-Control"] == "private, no-store"
 
     # Outro tenant recebe 404
     assert http_admin_b.get(photo_url).status_code == 404
@@ -286,3 +286,221 @@ def test_full_work_order_execution_pillow_compression_gps_signature_lock_and_med
     # 11. Arquivo físico removido do disco -> view de mídia retorna 404 seguro
     Path(photo.image.path).unlink()
     assert http_admin_a.get(photo_url).status_code == 404
+
+
+@pytest.mark.django_db
+def test_signature_replacement_updates_bytes_removes_old_file_and_disables_cache(
+    auth_client_factory,
+    tech_a,
+    org_a,
+    hierarchy_a,
+    sample_template_a,
+    django_capture_on_commit_callbacks,
+):
+    tech_user, _, _ = tech_a
+    _, _, asset_a = hierarchy_a
+    http_tech = auth_client_factory(tech_user, org_a)
+
+    wo = create_work_order(
+        organization=org_a,
+        asset=asset_a,
+        origin=WorkOrder.Origin.SCANNED_QR,
+        checklist_template=sample_template_a,
+        assigned_to=tech_user,
+    )
+    sig_save_url = reverse("operations:work_order_signature_save", args=[wo.pk])
+    sig_media_url = reverse("operations:media_work_order_signature", args=[wo.pk])
+    detail_url = reverse("operations:work_order_detail", args=[wo.pk])
+
+    # 1ª assinatura
+    resp1 = http_tech.post(
+        sig_save_url,
+        data={
+            "signer_name": "Responsável Primeiro",
+            "signer_document": "111.111.111-11",
+            "signature_data": make_signature_data_url(variant=1),
+        },
+    )
+    assert resp1.status_code == 302
+    wo.refresh_from_db()
+    first_path = Path(wo.signature_image.path)
+    first_signed_at = wo.signed_at
+    assert first_path.is_file()
+
+    media_resp1 = http_tech.get(sig_media_url)
+    assert media_resp1.status_code == 200
+    assert media_resp1["Cache-Control"] == "private, no-store"
+    bytes_first = b"".join(media_resp1.streaming_content)
+
+    html1 = http_tech.get(detail_url).content.decode("utf-8")
+    expected_v1 = f"{int(first_signed_at.timestamp())}{first_signed_at.strftime('%f')}"
+    assert f"{sig_media_url}?v={expected_v1}" in html1
+
+    # 2ª assinatura (substituição)
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        resp2 = http_tech.post(
+            sig_save_url,
+            data={
+                "signer_name": "Responsável Substituto",
+                "signer_document": "222.222.222-22",
+                "signature_data": make_signature_data_url(variant=2),
+            },
+        )
+    assert resp2.status_code == 302
+    assert len(callbacks) == 1
+
+    wo.refresh_from_db()
+    second_path = Path(wo.signature_image.path)
+    assert second_path.is_file()
+    assert second_path != first_path
+    assert not first_path.exists()
+    assert wo.signer_name == "Responsável Substituto"
+    assert wo.signed_at >= first_signed_at
+
+    media_resp2 = http_tech.get(sig_media_url)
+    assert media_resp2.status_code == 200
+    assert media_resp2["Cache-Control"] == "private, no-store"
+    bytes_second = b"".join(media_resp2.streaming_content)
+    assert bytes_second != bytes_first
+
+    html2 = http_tech.get(detail_url).content.decode("utf-8")
+    expected_v2 = f"{int(wo.signed_at.timestamp())}{wo.signed_at.strftime('%f')}"
+    assert expected_v2 != expected_v1
+    assert f"{sig_media_url}?v={expected_v2}" in html2
+
+
+@pytest.mark.django_db
+def test_numeric_input_and_gps_render_unlocalized_under_pt_br(
+    auth_client_factory,
+    tech_a,
+    org_a,
+    hierarchy_a,
+    sample_template_a,
+):
+    tech_user, _, _ = tech_a
+    _, _, asset_a = hierarchy_a
+    http_tech = auth_client_factory(tech_user, org_a)
+
+    wo = create_work_order(
+        organization=org_a,
+        asset=asset_a,
+        origin=WorkOrder.Origin.SCANNED_QR,
+        checklist_template=sample_template_a,
+        assigned_to=tech_user,
+    )
+    item_num = wo.items.get(item_type="number")
+    save_url = reverse("operations:work_order_save", args=[wo.pk])
+    detail_url = reverse("operations:work_order_detail", args=[wo.pk])
+
+    # 1. Inteiro (1234) + GPS com ponto decimal -> renderiza value="1234" sem .0000 nem vírgula
+    resp_int = http_tech.post(
+        save_url,
+        data={
+            f"item_{item_num.pk}_value": "1234",
+            "latitude": "-23.550520",
+            "longitude": "-46.633308",
+            "geo_accuracy_m": "14.20",
+        },
+    )
+    assert resp_int.status_code == 302
+    html_int = http_tech.get(detail_url).content.decode("utf-8")
+    assert 'value="1234"' in html_int
+    assert 'value="1234,0000"' not in html_int
+    assert 'value="1234.0000"' not in html_int
+    assert 'inputmode="decimal"' in html_int
+    assert 'href="https://www.google.com/maps?q=-23.550520,-46.633308"' in html_int
+    assert "-23,550520" not in html_int
+
+    # 2. Decimal enviado com vírgula ("12,5") -> salvo corretamente e renderizado como value="12.5"
+    resp_comma = http_tech.post(
+        save_url,
+        data={f"item_{item_num.pk}_value": "12,5"},
+    )
+    assert resp_comma.status_code == 302
+    item_num.refresh_from_db()
+    assert item_num.number_value == Decimal("12.5000")
+
+    html_comma = http_tech.get(detail_url).content.decode("utf-8")
+    assert 'value="12.5"' in html_comma
+    assert 'value="12,5"' not in html_comma
+    assert 'value="12,5000"' not in html_comma
+
+    # 3. Decimal enviado com ponto ("7.25") -> renderizado como value="7.25"
+    resp_dot = http_tech.post(
+        save_url,
+        data={f"item_{item_num.pk}_value": "7.25"},
+    )
+    assert resp_dot.status_code == 302
+    html_dot = http_tech.get(detail_url).content.decode("utf-8")
+    assert 'value="7.25"' in html_dot
+    assert 'value="7,25"' not in html_dot
+
+
+@pytest.mark.django_db
+def test_consolidated_photo_gallery_displays_item_and_general_photos_with_badges(
+    auth_client_factory,
+    tech_a,
+    org_a,
+    hierarchy_a,
+    sample_template_a,
+):
+    tech_user, _, _ = tech_a
+    _, _, asset_a = hierarchy_a
+    http_tech = auth_client_factory(tech_user, org_a)
+
+    wo = create_work_order(
+        organization=org_a,
+        asset=asset_a,
+        origin=WorkOrder.Origin.SCANNED_QR,
+        checklist_template=sample_template_a,
+        assigned_to=tech_user,
+    )
+    first_item = wo.items.order_by("order").first()
+    upload_url = reverse("operations:work_order_photo_upload", args=[wo.pk])
+    detail_url = reverse("operations:work_order_detail", args=[wo.pk])
+
+    # 1. Foto vinculada ao item #1
+    resp_item_photo = http_tech.post(
+        upload_url,
+        data={
+            "image": make_test_jpeg_upload(width=800, height=600, orientation=None),
+            "work_order_item_id": str(first_item.pk),
+            "caption": "Estado físico geral",
+        },
+    )
+    assert resp_item_photo.status_code == 302
+
+    # 2. Foto geral com legenda vazia (continua 100% opcional)
+    resp_general_photo = http_tech.post(
+        upload_url,
+        data={
+            "image": make_test_jpeg_upload(width=800, height=600, orientation=None),
+            "work_order_item_id": "",
+            "caption": "",
+        },
+    )
+    assert resp_general_photo.status_code == 302
+
+    photos = list(WorkOrderPhoto.objects.for_organization(org_a).filter(work_order=wo).order_by("created_at"))
+    assert len(photos) == 2
+    item_photo, general_photo = photos
+    assert general_photo.caption == ""
+
+    html = http_tech.get(detail_url).content.decode("utf-8")
+    assert "Evidências Fotográficas (2)" in html
+    assert 'id="id_photo_caption"' in html
+    assert 'data-caption="Evidência geral"' in html
+    assert f'data-caption="{first_item.label}"' in html
+
+    # Extrai o bloco da galeria consolidada e garante que ambas as fotos e suas badges aparecem lá
+    gallery_marker = 'id="work-order-photo-gallery"'
+    assert gallery_marker in html
+    gallery_section = html.split(gallery_marker, 1)[1].split("</section>", 1)[0]
+
+    item_photo_url = reverse("operations:media_work_order_photo", args=[item_photo.pk])
+    general_photo_url = reverse("operations:media_work_order_photo", args=[general_photo.pk])
+    assert item_photo_url in gallery_section
+    assert general_photo_url in gallery_section
+    assert f"#{first_item.order} {first_item.label}" in gallery_section
+    assert "Geral" in gallery_section
+    assert "Sem legenda" in gallery_section

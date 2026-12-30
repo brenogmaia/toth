@@ -551,6 +551,16 @@ class WorkOrderItem(TimestampedModel):
             return True
         return self.photos.exists()
 
+    @property
+    def number_input_value(self) -> str:
+        """Retorna number_value com ponto decimal (sem L10N) e sem zeros supérfluos."""
+        if self.number_value is None:
+            return ""
+        text = format(self.number_value.normalize(), "f")
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
+        return "0" if text in {"", "-0"} else text
+
     def display_answer(self) -> str:
         if self.item_type == ChecklistItem.ItemType.OK_NOK_NA:
             return self.get_status_value_display() if self.status_value else "—"
@@ -559,10 +569,7 @@ class WorkOrderItem(TimestampedModel):
                 return "—"
             return "Sim" if self.boolean_value else "Não"
         if self.item_type == ChecklistItem.ItemType.NUMBER:
-            if self.number_value is None:
-                return "—"
-            normalized = self.number_value.normalize()
-            return format(normalized, "f")
+            return self.number_input_value or "—"
         if self.item_type == ChecklistItem.ItemType.TEXT:
             return (self.text_value or "").strip() or "—"
         return "—"

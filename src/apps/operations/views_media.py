@@ -65,5 +65,5 @@ def serve_work_order_signature(request: HttpRequest, pk) -> HttpResponse:
 
     response = FileResponse(file_handle, content_type="image/png")
     response["X-Content-Type-Options"] = "nosniff"
-    response["Cache-Control"] = "private, max-age=300"
+    response["Cache-Control"] = "private, no-store"
     return response

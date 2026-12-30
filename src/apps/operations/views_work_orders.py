@@ -57,19 +57,21 @@ def _build_work_order_detail_context(
     items = list(
         work_order.items.prefetch_related("photos").order_by("order", "created_at")
     )
-    general_photos = list(
-        work_order.photos.filter(work_order_item__isnull=True).order_by("created_at")
+    all_photos = list(
+        work_order.photos.select_related("work_order_item").order_by("created_at")
     )
-    all_photos_count = work_order.photos.count()
+    general_photos = [photo for photo in all_photos if photo.work_order_item_id is None]
+    all_photos_count = len(all_photos)
     blockers = [] if work_order.is_locked else get_completion_blockers(work_order)
 
     maps_url = ""
     if work_order.has_geolocation:
-        maps_url = f"https://www.google.com/maps?q={work_order.latitude},{work_order.longitude}"
+        maps_url = f"https://www.google.com/maps?q={work_order.latitude:.6f},{work_order.longitude:.6f}"
 
     return {
         "wo": work_order,
         "items": items,
+        "all_photos": all_photos,
         "general_photos": general_photos,
         "all_photos_count": all_photos_count,
         "completion_blockers": blockers,
