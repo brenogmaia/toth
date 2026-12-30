@@ -1,12 +1,21 @@
 from __future__ import annotations
 
 import json
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
+from apps.verticals.registry import vertical_registry
+
 from .models import Asset, Client, Membership, Organization, Site, User, UserPhone
+from .services.organization_settings import (
+    COUNCIL_TYPE_CHOICES,
+    build_updated_organization_settings,
+    get_organization_institutional_profile,
+    get_organization_rt_profile,
+)
 from .validators import normalize_phone_e164
 
 INPUT_CLASS = (
@@ -346,33 +355,27 @@ class UserPhoneForm(forms.ModelForm):
 
 
 class ClientForm(forms.ModelForm):
-    metadata = JSONMetadataField(label="Metadados (JSON)")
-
     class Meta:
         model = Client
-        fields = ["name", "document", "contact_name", "contact_phone", "is_active", "metadata"]
+        fields = ["name", "document", "contact_name", "contact_phone"]
         widgets = {
             "name": forms.TextInput(attrs={"class": INPUT_CLASS}),
             "document": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "CNPJ ou CPF"}),
             "contact_name": forms.TextInput(attrs={"class": INPUT_CLASS}),
             "contact_phone": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "+5511999999999"}),
-            "is_active": forms.CheckboxInput(attrs={"class": CHECKBOX_CLASS}),
         }
 
 
 class SiteForm(forms.ModelForm):
-    metadata = JSONMetadataField(label="Metadados (JSON)")
-
     class Meta:
         model = Site
-        fields = ["client", "name", "address", "city", "state", "is_active", "metadata"]
+        fields = ["client", "name", "address", "city", "state"]
         widgets = {
             "client": forms.Select(attrs={"class": INPUT_CLASS}),
             "name": forms.TextInput(attrs={"class": INPUT_CLASS}),
             "address": forms.TextInput(attrs={"class": INPUT_CLASS}),
             "city": forms.TextInput(attrs={"class": INPUT_CLASS}),
             "state": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "SP"}),
-            "is_active": forms.CheckboxInput(attrs={"class": CHECKBOX_CLASS}),
         }
 
     def __init__(self, *args, organization: Organization, **kwargs):
@@ -382,18 +385,15 @@ class SiteForm(forms.ModelForm):
 
 
 class AssetForm(forms.ModelForm):
-    metadata = JSONMetadataField(label="Metadados (JSON)")
-
     class Meta:
         model = Asset
-        fields = ["site", "name", "code", "category", "status", "is_active", "metadata"]
+        fields = ["site", "name", "code", "category", "status"]
         widgets = {
             "site": forms.Select(attrs={"class": INPUT_CLASS}),
             "name": forms.TextInput(attrs={"class": INPUT_CLASS}),
             "code": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "Ex.: PAT-001"}),
             "category": forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "Categoria livre"}),
             "status": forms.Select(attrs={"class": INPUT_CLASS}),
-            "is_active": forms.CheckboxInput(attrs={"class": CHECKBOX_CLASS}),
         }
 
     def __init__(self, *args, organization: Organization, **kwargs):
@@ -403,4 +403,189 @@ class AssetForm(forms.ModelForm):
             Site.objects.for_organization(organization)
             .select_related("client")
             .order_by("client__name", "name")
+        )
+
+
+class OrganizationSettingsForm(forms.Form):
+    # Dados institucionais da organização (cabeçalho de relatórios futuros)
+    name = forms.CharField(
+        label="Razão social / Nome da organização",
+        max_length=255,
+        widget=forms.TextInput(attrs={"class": INPUT_CLASS}),
+    )
+    document = forms.CharField(
+        label="CNPJ / CPF",
+        max_length=32,
+        required=False,
+        widget=forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "00.000.000/0001-00"}),
+    )
+    timezone = forms.CharField(
+        label="Fuso horário (IANA)",
+        max_length=64,
+        widget=forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "America/Sao_Paulo"}),
+    )
+    institutional_trade_name = forms.CharField(
+        label="Nome fantasia (cabeçalho dos laudos)",
+        max_length=255,
+        required=False,
+        widget=forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "Opcional"}),
+    )
+    institutional_phone = forms.CharField(
+        label="Telefone comercial",
+        max_length=32,
+        required=False,
+        widget=forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "+551133334444"}),
+    )
+    institutional_email = forms.EmailField(
+        label="E-mail comercial",
+        required=False,
+        widget=forms.EmailInput(attrs={"class": INPUT_CLASS, "placeholder": "contato@empresa.com.br"}),
+    )
+    institutional_address = forms.CharField(
+        label="Endereço comercial",
+        max_length=255,
+        required=False,
+        widget=forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "Rua, número, cidade/UF"}),
+    )
+    institutional_website = forms.URLField(
+        label="Site institucional",
+        required=False,
+        assume_scheme="https",
+        widget=forms.URLInput(attrs={"class": INPUT_CLASS, "placeholder": "https://empresa.com.br"}),
+    )
+
+    # Logo da organização
+    logo_file = forms.FileField(
+        label="Enviar nova logo (PNG, WebP ou JPG — máx. 5 MB)",
+        required=False,
+        widget=forms.ClearableFileInput(
+            attrs={
+                "class": (
+                    "block w-full text-sm text-slate-700 file:mr-3 file:rounded-lg "
+                    "file:border-0 file:bg-slate-900 file:px-3 file:py-2 file:text-xs "
+                    "file:font-semibold file:text-white hover:file:bg-slate-800"
+                ),
+                "accept": "image/png,image/webp,image/jpeg",
+            }
+        ),
+    )
+
+    # Responsável Técnico (RT)
+    rt_name = forms.CharField(
+        label="Nome do Responsável Técnico (RT)",
+        max_length=255,
+        required=False,
+        widget=forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "Ex.: Eng. Carlos Silva"}),
+    )
+    rt_title = forms.CharField(
+        label="Cargo / Título profissional",
+        max_length=120,
+        required=False,
+        widget=forms.TextInput(
+            attrs={"class": INPUT_CLASS, "placeholder": "Ex.: Engenheiro Mecânico / Técnico em Refrigeração"}
+        ),
+    )
+    rt_council_type = forms.ChoiceField(
+        label="Conselho profissional",
+        required=False,
+        choices=COUNCIL_TYPE_CHOICES,
+        widget=forms.Select(attrs={"class": INPUT_CLASS}),
+    )
+    rt_council_registration = forms.CharField(
+        label="Registro no conselho (CREA / CFT)",
+        max_length=80,
+        required=False,
+        widget=forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "Ex.: CREA-SP 5069123456"}),
+    )
+    rt_default_art_trt = forms.CharField(
+        label="ART / TRT padrão",
+        max_length=80,
+        required=False,
+        widget=forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "Ex.: ART 28027230260012345"}),
+    )
+    rt_phone = forms.CharField(
+        label="Telefone do RT",
+        max_length=32,
+        required=False,
+        widget=forms.TextInput(attrs={"class": INPUT_CLASS, "placeholder": "+5511999998888"}),
+    )
+    rt_email = forms.EmailField(
+        label="E-mail do RT",
+        required=False,
+        widget=forms.EmailInput(attrs={"class": INPUT_CLASS, "placeholder": "engenharia@empresa.com.br"}),
+    )
+
+    # Verticais ativas da organização (dinâmico via VerticalRegistry)
+    enabled_verticals = forms.MultipleChoiceField(
+        label="Verticais ativas",
+        required=False,
+        choices=(),
+        widget=forms.CheckboxSelectMultiple(attrs={"class": CHECKBOX_CLASS}),
+    )
+
+    def __init__(self, *args, organization: Organization, read_only: bool = False, **kwargs):
+        self.organization = organization
+        self.read_only = read_only
+
+        inst = get_organization_institutional_profile(organization)
+        rt = get_organization_rt_profile(organization)
+        initial = kwargs.setdefault("initial", {})
+        initial.setdefault("name", organization.name)
+        initial.setdefault("document", organization.document)
+        initial.setdefault("timezone", organization.timezone)
+        initial.setdefault("institutional_trade_name", inst["trade_name"])
+        initial.setdefault("institutional_phone", inst["phone"])
+        initial.setdefault("institutional_email", inst["email"])
+        initial.setdefault("institutional_address", inst["address"])
+        initial.setdefault("institutional_website", inst["website"])
+        initial.setdefault("rt_name", rt["name"])
+        initial.setdefault("rt_title", rt["title"])
+        initial.setdefault("rt_council_type", rt["council_type"])
+        initial.setdefault("rt_council_registration", rt["council_registration"])
+        initial.setdefault("rt_default_art_trt", rt["default_art_trt"])
+        initial.setdefault("rt_phone", rt["phone"])
+        initial.setdefault("rt_email", rt["email"])
+        initial.setdefault("enabled_verticals", vertical_registry.get_enabled_keys(organization))
+
+        super().__init__(*args, **kwargs)
+        self.available_verticals = vertical_registry.all()
+        self.fields["enabled_verticals"].choices = [
+            (plugin.key, plugin.name) for plugin in self.available_verticals
+        ]
+
+        if read_only:
+            for field in self.fields.values():
+                field.disabled = True
+
+    def clean_timezone(self):
+        tz_name = (self.cleaned_data.get("timezone") or "").strip()
+        try:
+            ZoneInfo(tz_name)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValidationError(
+                "Fuso horário inválido. Use um identificador IANA válido (ex.: America/Sao_Paulo)."
+            ) from exc
+        return tz_name
+
+    def build_settings_payload(self) -> dict:
+        cleaned = self.cleaned_data
+        return build_updated_organization_settings(
+            self.organization,
+            enabled_verticals=list(cleaned.get("enabled_verticals") or []),
+            institutional={
+                "trade_name": cleaned.get("institutional_trade_name", ""),
+                "phone": cleaned.get("institutional_phone", ""),
+                "email": cleaned.get("institutional_email", ""),
+                "address": cleaned.get("institutional_address", ""),
+                "website": cleaned.get("institutional_website", ""),
+            },
+            technical_responsible={
+                "name": cleaned.get("rt_name", ""),
+                "title": cleaned.get("rt_title", ""),
+                "council_type": cleaned.get("rt_council_type", ""),
+                "council_registration": cleaned.get("rt_council_registration", ""),
+                "default_art_trt": cleaned.get("rt_default_art_trt", ""),
+                "phone": cleaned.get("rt_phone", ""),
+                "email": cleaned.get("rt_email", ""),
+            },
         )

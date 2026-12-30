@@ -11,12 +11,28 @@ from apps.core.decorators import role_required, tenant_login_required
 from apps.core.models import Asset, Membership
 
 from .forms import RecurrencePlanForm
-from .models import RecurrencePlan, WorkOrder
+from .models import ChecklistTemplate, RecurrencePlan, WorkOrder
 from .services.recurrence import generate_due_work_orders
 from .services.timezones import get_organization_localdate
 
 MANAGEMENT_ROLES = (Membership.Role.ADMIN, Membership.Role.MANAGER)
 INTERVAL_PRESETS = (30, 60, 90, 180, 365)
+
+
+def _build_template_suggestions(templates_qs) -> dict[str, dict[str, int]]:
+    suggestions: dict[str, dict[str, int]] = {}
+    for tpl in templates_qs:
+        meta = tpl.metadata if isinstance(tpl.metadata, dict) else {}
+        interval = meta.get("suggested_interval_days")
+        lead_time = meta.get("suggested_lead_time_days")
+        entry: dict[str, int] = {}
+        if isinstance(interval, int) and not isinstance(interval, bool) and interval >= 1:
+            entry["interval_days"] = interval
+        if isinstance(lead_time, int) and not isinstance(lead_time, bool) and lead_time >= 0:
+            entry["lead_time_days"] = lead_time
+        if entry:
+            suggestions[str(tpl.pk)] = entry
+    return suggestions
 
 
 @require_GET
@@ -95,6 +111,23 @@ def recurrence_create(request: HttpRequest) -> HttpResponse:
     if request.GET.get("asset"):
         initial["asset"] = request.GET["asset"]
 
+    template_param = (request.GET.get("template") or "").strip()
+    if template_param:
+        preselected = ChecklistTemplate.objects.for_organization(org).filter(
+            pk=template_param,
+            is_active=True,
+        ).first()
+        if preselected is not None:
+            initial["checklist_template"] = str(preselected.pk)
+            meta = preselected.metadata if isinstance(preselected.metadata, dict) else {}
+            suggested_interval = meta.get("suggested_interval_days")
+            suggested_lead = meta.get("suggested_lead_time_days")
+            if isinstance(suggested_interval, int) and not isinstance(suggested_interval, bool) and suggested_interval >= 1:
+                initial["interval_days"] = suggested_interval
+                initial["next_due_date"] = org_today + timedelta(days=suggested_interval)
+            if isinstance(suggested_lead, int) and not isinstance(suggested_lead, bool) and suggested_lead >= 0:
+                initial["lead_time_days"] = suggested_lead
+
     form = RecurrencePlanForm(request.POST or None, organization=org, initial=initial)
     if request.method == "POST" and form.is_valid():
         plan = form.save(commit=False)
@@ -103,6 +136,8 @@ def recurrence_create(request: HttpRequest) -> HttpResponse:
         messages.success(request, f"Plano de recorrência '{plan.name}' criado com sucesso.")
         return redirect("operations:recurrence_list")
 
+    template_suggestions = _build_template_suggestions(form.fields["checklist_template"].queryset)
+
     return render(
         request,
         "operations/recurrence/form.html",
@@ -110,6 +145,8 @@ def recurrence_create(request: HttpRequest) -> HttpResponse:
             "form": form,
             "page_title": "Novo Plano de Recorrência",
             "interval_presets": INTERVAL_PRESETS,
+            "template_suggestions": template_suggestions,
+            "is_create": True,
         },
     )
 
@@ -134,6 +171,8 @@ def recurrence_edit(request: HttpRequest, pk) -> HttpResponse:
             "plan": plan,
             "page_title": f"Editar Plano: {plan.name}",
             "interval_presets": INTERVAL_PRESETS,
+            "template_suggestions": {},
+            "is_create": False,
         },
     )
 

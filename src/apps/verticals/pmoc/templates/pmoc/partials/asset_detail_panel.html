@@ -1,0 +1,45 @@
+{% with pmoc=panel.context.pmoc %}
+<div class="rounded-xl border border-sky-200 bg-white p-5 shadow-sm">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-base font-semibold text-slate-900">{{ panel.title }}</h2>
+        <span class="rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-semibold text-sky-800">PMOC</span>
+    </div>
+    <dl class="grid gap-3 text-sm sm:grid-cols-2">
+        <div>
+            <dt class="text-xs text-slate-500">Tipo de equipamento</dt>
+            <dd class="font-medium text-slate-900">{{ pmoc.equipment_type_label|default:"—" }}</dd>
+        </div>
+        <div>
+            <dt class="text-xs text-slate-500">Capacidade térmica</dt>
+            <dd class="font-medium text-slate-900">
+                {% if pmoc.capacity_btu %}
+                    {{ pmoc.capacity_btu_formatted }} BTU/h
+                    <span class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-700">{{ pmoc.capacity_tr_formatted }} TR</span>
+                {% else %}
+                    —
+                {% endif %}
+            </dd>
+        </div>
+        <div>
+            <dt class="text-xs text-slate-500">Ambiente / Setor</dt>
+            <dd class="font-medium text-slate-900">{{ pmoc.environment|default:"—" }}</dd>
+        </div>
+        <div>
+            <dt class="text-xs text-slate-500">Fluido refrigerante</dt>
+            <dd class="font-medium text-slate-900">{{ pmoc.refrigerant_gas_label|default:"—" }}</dd>
+        </div>
+        <div>
+            <dt class="text-xs text-slate-500">Marca</dt>
+            <dd class="font-medium text-slate-900">{{ pmoc.brand|default:"—" }}</dd>
+        </div>
+        <div>
+            <dt class="text-xs text-slate-500">Modelo</dt>
+            <dd class="font-medium text-slate-900">{{ pmoc.model_name|default:"—" }}</dd>
+        </div>
+        <div>
+            <dt class="text-xs text-slate-500">Nº de série</dt>
+            <dd class="font-mono text-xs font-medium text-slate-800">{{ pmoc.serial_number|default:"—" }}</dd>
+        </div>
+    </dl>
+</div>
+{% endwith %}

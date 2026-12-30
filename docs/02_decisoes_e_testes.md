@@ -152,3 +152,61 @@
   - No teste real pelo celular, o upload de foto e a assinatura dispararam `SuspiciousFileOperation` apesar de `models.py`, `0001_initial.py` e as colunas PostgreSQL (`operations_workorderphoto.image` e `operations_workorder.signature_image`) já estarem em `varchar(255)`: o Gunicorn em `toth-web-1` (e os processos Celery) ainda mantinha em memória a definição anterior (`max_length=100`) carregada antes da última edição em `models.py`.
   - **Correção aplicada**: confirmadas as colunas `character_maximum_length = 255` no PostgreSQL, reiniciados os serviços Python (`docker compose restart web worker beat`, preservando volumes), validado `max_length == 255` em `web`, `celery inspect ping` (`OK / pong`) e `pytest -v` (`40 passed in 9.98s`).
   - **Regra formalizada em `AGENTS.md`**: sempre executar `docker compose restart web worker beat` após qualquer alteração em código Python antes da validação final.
+
+
+---
+
+## Fase 3A — Arquitetura de Verticais, Cartucho PMOC, Perfil da Empresa/RT e Polimento de UX
+
+### Decisões Registradas
+
+1. **Arquitetura plugável de verticais com auto-registro (`src/apps/verticals/registry.py`)**:
+   - Introduzido contrato leve (`VerticalPlugin` + `VerticalRegistry`) consumido de forma 100% agnóstica por `core` e `operations`.
+   - Cartuchos residem em `src/apps/verticals/<vertical_key>/` e se auto-registram via `AppConfig.ready()` quando incluídos em `INSTALLED_APPS` (`apps.verticals.pmoc.apps.PmocConfig`).
+   - Desacoplamento verificado automaticamente por teste estático AST garantindo zero imports diretos de `pmoc` em `src/apps/core/` e `src/apps/operations/`.
+   - Ativação por tenant armazenada em `Organization.settings["enabled_verticals"]`, sem alterar schema para habilitar/desabilitar verticais.
+2. **Logo da organização (`Organization.logo`) e Configurações / Responsável Técnico (`/settings/`)**:
+   - Adicionado `Organization.logo = ImageField(..., max_length=255, null=True, blank=True)` via migration incremental `core.0002_organization_logo` (particionamento `orgs/<org_id>/branding/logo_<uuid>.<ext>`, compatível com futura migração para R2 e visível no `OrganizationAdmin`).
+   - Processamento Pillow em `src/apps/core/services/branding.py`: captura `DecompressionBombError`/`UnidentifiedImageError` como `ValidationError`, corrige EXIF, redimensiona proporcionalmente (`<= 800x320px`), preserva transparência (convertendo inclusive modo `P` com transparência para `RGBA` em PNG otimizado) e salva imagens opacas em WebP sem EXIF. Substituições e remoções limpam o arquivo físico anterior via `transaction.on_commit(lambda old=old_name: default_storage.delete(old))` somente quando `old_name != new_name`.
+   - Entrega autenticada exclusivamente em `GET /media/organizations/<uuid:org_pk>/logo/` com isolamento cross-tenant (`404`), tratamento de `FileNotFoundError` (`404`), `Content-Type` estrito (`.png`/`.webp`), `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store` e cache-busting `?v=...` no preview.
+   - Controle de acesso em `/settings/`: `admin` lê e edita (`GET`/`POST`), `manager` acessa em modo somente leitura (`403` em `POST` de edição e remoção de logo), `technician` recebe `403` em todos os métodos.
+   - Dados institucionais e do Responsável Técnico (`technical_responsible` / `institutional`) persistidos em `Organization.settings` com merge seguro preservando chaves desconhecidas.
+3. **Polimento de UX no `core` e guarda simétrica de reativação**:
+   - Removido o textarea cru `Metadados (JSON)` e a exibição crua de JSONB das telas operacionais de `Client`, `Site` e `Asset` (mantendo a coluna intacta no banco e acessível no Django Admin), garantindo preservação integral de chaves pré-existentes em `metadata` em qualquer edição.
+   - Removido o checkbox ambíguo `is_active` tanto na criação (todo registro nasce `is_active=True`) quanto na edição, adicionando fluxos explícitos `POST` de **Reativar** no detalhe quando inativo com guardas simétricas: bloqueia reativar `Site` se `Client` estiver inativo e bloqueia reativar `Asset` se `Site` ou `Client` estiverem inativos.
+4. **Cartucho PMOC (`Asset.metadata["pmoc"]`, Carga Térmica e Pacote Portaria 3.523/GM)**:
+   - `PmocAssetSpecsForm` (`prefix="vertical_pmoc"`) injeta seção tipada somente quando `"pmoc"` está ativa na organização, com opção vazia nos selects opcionais, `localize=False`/`{% localize off %}` em `capacity_btu` para `<input type="number">` em `pt-br` e preservação de sub-chaves extras dentro de `metadata["pmoc"]` (limpando apenas campos conhecidos esvaziados e removendo o namespace quando vazio).
+   - Conversão automática `BTU/h` → `TR` (`1 TR = 12.000 BTU/h`) no detalhe do `Asset` e card **Resumo de Carga Térmica PMOC** no detalhe da `Site` considerando integralmente todos os ativos da unidade (sem truncamento) com `is_active=True` e `status != "inactive"` (mantendo equipamentos em `maintenance` na carga instalada).
+   - Serviço idempotente `install_pmoc_checklist_pack(organization)` acionável por `POST /operations/checklists/install-pack/pmoc/` (`admin`/`manager`; `403` para `technician`; `404` se PMOC inativa na org) e integrado de forma agnóstica ao `bootstrap_dev --with-sample-data`: instala **PMOC — Rotina Mensal (30d/7d)** e **PMOC — Higienização Profunda Semestral (180d/15d, fotos obrigatórias em evaporadora e condensadora)** sem duplicar, sem sobrescrever customizações manuais e com zero itens genéricos de "Observações" (preparado para futura IA).
+   - `RecurrencePlan` (`recurrence_create`) lê sugestões `suggested_interval_days` / `suggested_lead_time_days` de `ChecklistTemplate.metadata`, pré-preenchendo via `?template=<uuid>` ou no evento `change` do select sem sobrescrever valores digitados em retornos de erro de validação.
+   - Passaporte público (`q.garciamaia.com.br`) mantido 100% stateless (zero `Set-Cookie`), sem expor metadados PMOC internos, dados do RT/CREA/ART, contatos comerciais nem logo privada.
+
+### Log de Validação da Fase 3A
+
+- **Preservação de volumes e Migration incremental (sem `down -v`)**:
+  - `python src/manage.py makemigrations core`: gerou `src/apps/core/migrations/0002_organization_logo.py` (`+ Add field logo to organization`).
+  - `python src/manage.py migrate --noinput`: `Applying core.0002_organization_logo... OK`.
+  - `python src/manage.py makemigrations --check --dry-run`: `No changes detected`.
+  - `python src/manage.py check`: `System check identified no issues (0 silenced).`
+  - `python src/manage.py collectstatic --noinput`: `130 unmodified, 130 post-processed`.
+  - Volumes `postgres_data`, `redis_data`, `media_data`, `caddy_data` e `caddy_config` 100% preservados.
+- **Reinício dos serviços Python e saúde da stack**:
+  - `docker compose restart web worker beat` executado antes das validações finais.
+  - Todos os 6 containers (`db`, `redis`, `web`, `worker`, `beat`, `caddy`) operacionais; apenas `caddy` expõe `80`/`443`.
+  - `docker compose exec -T worker celery -A config inspect ping`: `1 node online` (`OK / pong`).
+- **Bootstrap Idempotente (`bootstrap_dev --with-sample-data`, 2x)**:
+  - Executado duas vezes consecutivas preservando organização, usuários, ativo (`public_token` intacto) e templates sem duplicações.
+- **Suíte de Testes Automatizados (`docker compose exec -T web pytest -v`)**:
+  - **`53 passed in 16.52s`** (43 existentes preservados + 10 novos da Fase 3A, 0 failures, 0 warnings), cobrindo:
+    - Isolamento AST (zero imports diretos de `pmoc` em `core` e `operations`) e isolamento funcional para organizações sem PMOC.
+    - Permissões em `/settings/` (`admin` vs `manager` leitura vs `technician` `403`), persistência de RT/institucional/verticais preservando chaves extras.
+    - Processamento Pillow da logo (transparência RGBA/modo `P`, remoção de EXIF, WebP opaco, substituição/remoção via `on_commit`, `FileNotFoundError` → `404`, `Cache-Control: private, no-store`, `404` cross-tenant e `404` stateless em `q.`).
+    - Remoção de `metadata` cru e `is_active` na criação/edição de `Client`/`Site`/`Asset`, preservação integral de `metadata` pré-existente e guardas simétricas de desativação/reativação.
+    - Validação/persistência de `Asset.metadata["pmoc"]` (incluindo preservação de sub-chaves extras e renderização unlocalized em `pt-br`), exibição `BTU/h` + `TR` e cálculo de carga térmica consolidada da `Site` (incluindo `maintenance` e excluindo inativos/sem PMOC).
+    - Instalação idempotente do pacote PMOC (sem duplicar nem sobrescrever edições manuais, zero itens de "Observações", `requires_photo=True` na semestral, sugestões no `RecurrencePlan` preservando inputs em erro) e ausência total de vazamentos no passaporte público stateless.
+- **HTTPS Ponta a Ponta via Caddy (`dev.garciamaia.com.br` e `q.garciamaia.com.br`)**:
+  - `GET https://dev.garciamaia.com.br/health/` → `HTTP/2 200`.
+  - `GET https://dev.garciamaia.com.br/settings/` (anônimo) → `HTTP/2 302` (`/login/?next=%2Fsettings%2F`).
+  - `GET https://q.garciamaia.com.br/health/` → `HTTP/2 200`.
+  - `GET https://q.garciamaia.com.br/settings/` → `HTTP/2 404` (`x-robots-tag: noindex, nofollow`, `cache-control: no-store`, zero `Set-Cookie`).
+  - `GET https://q.garciamaia.com.br/sqAwW5LdIxHLJKtNKzTJbhMYG8celOSV` → `HTTP/2 200` (`x-robots-tag: noindex, nofollow`, `cache-control: no-store`, zero `Set-Cookie`).

@@ -21,6 +21,11 @@
             {% csrf_token %}
             <button type="submit" class="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-100">Desativar</button>
         </form>
+        {% else %}
+        <form method="post" action="{% url 'core:client_reactivate' client_obj.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-100">Reativar</button>
+        </form>
         {% endif %}
     </div>
     {% endif %}
@@ -34,10 +39,6 @@
             <div><dt class="text-xs text-slate-500">Contato</dt><dd class="font-medium">{{ client_obj.contact_name|default:"—" }}</dd></div>
             <div><dt class="text-xs text-slate-500">Telefone</dt><dd class="font-medium">{{ client_obj.contact_phone|default:"—" }}</dd></div>
         </dl>
-        <div class="mt-4">
-            <div class="mb-1 text-xs font-medium text-slate-500">Metadados (JSONB)</div>
-            <pre class="overflow-x-auto rounded-lg bg-slate-50 p-3 text-xs text-slate-700">{{ metadata_pretty }}</pre>
-        </div>
     </div>
 
     <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">

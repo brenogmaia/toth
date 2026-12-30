@@ -33,6 +33,15 @@ def default_access_link_expiry():
     return timezone.now() + timedelta(minutes=ttl_minutes)
 
 
+def organization_logo_upload_to(instance: "Organization", filename: str) -> str:
+    ext = "png"
+    if "." in filename:
+        candidate = filename.rsplit(".", 1)[-1].lower()
+        if candidate in {"png", "webp"}:
+            ext = candidate
+    return f"orgs/{instance.pk}/branding/logo_{uuid.uuid4()}.{ext}"
+
+
 class TimestampedModel(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -65,6 +74,13 @@ class Organization(TimestampedModel):
         blank=True,
         validators=[validate_metadata_dict],
     )
+    logo = models.ImageField(
+        "Logo da organização",
+        upload_to=organization_logo_upload_to,
+        max_length=255,
+        null=True,
+        blank=True,
+    )
     is_active = models.BooleanField("Ativa", default=True)
 
     class Meta:
@@ -74,6 +90,10 @@ class Organization(TimestampedModel):
 
     def __str__(self) -> str:
         return self.name
+
+    @property
+    def has_logo(self) -> bool:
+        return bool(self.logo and self.logo.name)
 
 
 class UserManager(BaseUserManager):

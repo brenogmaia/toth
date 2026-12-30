@@ -8,6 +8,11 @@ urlpatterns = [
     # Templates de Checklist (somente admin/manager)
     path("checklists/", views_checklists.checklist_list, name="checklist_list"),
     path("checklists/new/", views_checklists.checklist_create, name="checklist_create"),
+    path(
+        "checklists/install-pack/<str:vertical_key>/",
+        views_checklists.checklist_install_pack,
+        name="checklist_install_pack",
+    ),
     path("checklists/<uuid:pk>/", views_checklists.checklist_detail, name="checklist_detail"),
     path("checklists/<uuid:pk>/edit/", views_checklists.checklist_edit, name="checklist_edit"),
     path(

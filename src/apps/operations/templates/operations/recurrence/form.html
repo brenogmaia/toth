@@ -76,6 +76,7 @@
     </div>
 </form>
 
+{{ template_suggestions|json_script:"recurrence-template-suggestions" }}
 <script>
 document.querySelectorAll(".interval-preset-btn").forEach(function (btn) {
     btn.addEventListener("click", function () {
@@ -83,5 +84,31 @@ document.querySelectorAll(".interval-preset-btn").forEach(function (btn) {
         if (input) input.value = btn.dataset.intervalPreset;
     });
 });
+
+(function () {
+    const suggestionsEl = document.getElementById("recurrence-template-suggestions");
+    const templateSelect = document.getElementById("id_checklist_template");
+    if (!suggestionsEl || !templateSelect) return;
+
+    let suggestions = {};
+    try {
+        suggestions = JSON.parse(suggestionsEl.textContent || "{}");
+    } catch (e) {
+        return;
+    }
+
+    templateSelect.addEventListener("change", function () {
+        const suggestion = suggestions[templateSelect.value];
+        if (!suggestion) return;
+        const intervalInput = document.getElementById("id_interval_days");
+        const leadInput = document.getElementById("id_lead_time_days");
+        if (intervalInput && typeof suggestion.interval_days === "number") {
+            intervalInput.value = String(suggestion.interval_days);
+        }
+        if (leadInput && typeof suggestion.lead_time_days === "number") {
+            leadInput.value = String(suggestion.lead_time_days);
+        }
+    });
+})();
 </script>
 {% endblock %}

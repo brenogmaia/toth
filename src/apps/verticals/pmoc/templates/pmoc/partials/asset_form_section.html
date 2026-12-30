@@ -1,0 +1,54 @@
+{% load l10n %}
+<section class="mt-6 rounded-xl border border-sky-200 bg-sky-50/40 p-5">
+    <div class="mb-4">
+        <h2 class="text-base font-semibold text-slate-900">{{ section.title }}</h2>
+        <p class="mt-0.5 text-xs text-slate-600">
+            Atributos técnicos de climatização (opcionais — deixe em branco caso este ativo não seja um equipamento de climatização).
+        </p>
+    </div>
+
+    {% if vform.non_field_errors %}
+    <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+        {{ vform.non_field_errors }}
+    </div>
+    {% endif %}
+
+    <div class="grid gap-4 sm:grid-cols-2">
+        <div>
+            <label for="{{ vform.equipment_type.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ vform.equipment_type.label }}</label>
+            {{ vform.equipment_type }}
+            {% for err in vform.equipment_type.errors %}<p class="mt-1 text-xs text-red-600">{{ err }}</p>{% endfor %}
+        </div>
+        <div>
+            <label for="{{ vform.capacity_btu.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ vform.capacity_btu.label }}</label>
+            {% localize off %}{{ vform.capacity_btu }}{% endlocalize %}
+            <p class="mt-1 text-xs text-slate-500">Conversão automática: 1 TR = 12.000 BTU/h.</p>
+            {% for err in vform.capacity_btu.errors %}<p class="mt-1 text-xs text-red-600">{{ err }}</p>{% endfor %}
+        </div>
+        <div class="sm:col-span-2">
+            <label for="{{ vform.environment.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ vform.environment.label }}</label>
+            {{ vform.environment }}
+            {% for err in vform.environment.errors %}<p class="mt-1 text-xs text-red-600">{{ err }}</p>{% endfor %}
+        </div>
+        <div>
+            <label for="{{ vform.brand.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ vform.brand.label }}</label>
+            {{ vform.brand }}
+            {% for err in vform.brand.errors %}<p class="mt-1 text-xs text-red-600">{{ err }}</p>{% endfor %}
+        </div>
+        <div>
+            <label for="{{ vform.model_name.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ vform.model_name.label }}</label>
+            {{ vform.model_name }}
+            {% for err in vform.model_name.errors %}<p class="mt-1 text-xs text-red-600">{{ err }}</p>{% endfor %}
+        </div>
+        <div>
+            <label for="{{ vform.serial_number.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ vform.serial_number.label }}</label>
+            {{ vform.serial_number }}
+            {% for err in vform.serial_number.errors %}<p class="mt-1 text-xs text-red-600">{{ err }}</p>{% endfor %}
+        </div>
+        <div>
+            <label for="{{ vform.refrigerant_gas.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ vform.refrigerant_gas.label }}</label>
+            {{ vform.refrigerant_gas }}
+            {% for err in vform.refrigerant_gas.errors %}<p class="mt-1 text-xs text-red-600">{{ err }}</p>{% endfor %}
+        </div>
+    </div>
+</section>

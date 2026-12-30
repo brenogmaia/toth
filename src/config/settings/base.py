@@ -44,6 +44,8 @@ INSTALLED_APPS = [
     # Apps internos (núcleo e operação agnósticos de vertical)
     "apps.core.apps.CoreConfig",
     "apps.operations.apps.OperationsConfig",
+    # Cartuchos plugáveis de verticais
+    "apps.verticals.pmoc.apps.PmocConfig",
 ]
 
 MIDDLEWARE = [

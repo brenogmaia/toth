@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import json
-
 from django.contrib import messages
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -10,6 +8,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from apps.operations.models import RecurrencePlan, WorkOrder
 from apps.operations.services.compliance import get_asset_compliance_summary
+from apps.verticals.registry import vertical_registry
 
 from .decorators import role_required, tenant_login_required
 from .forms import AssetForm, ClientForm, SiteForm
@@ -38,6 +37,7 @@ def client_create(request: HttpRequest) -> HttpResponse:
     if request.method == "POST" and form.is_valid():
         client = form.save(commit=False)
         client.organization = request.organization
+        client.is_active = True
         client.save()
         messages.success(request, f"Cliente {client.name} cadastrado com sucesso.")
         return redirect("core:client_detail", pk=client.pk)
@@ -59,7 +59,6 @@ def client_detail(request: HttpRequest, pk) -> HttpResponse:
         {
             "client_obj": client,
             "sites": sites,
-            "metadata_pretty": json.dumps(client.metadata or {}, ensure_ascii=False, indent=2),
         },
     )
 
@@ -97,6 +96,17 @@ def client_delete(request: HttpRequest, pk) -> HttpResponse:
     return redirect("core:client_list")
 
 
+@require_POST
+@role_required(*MANAGEMENT_ROLES)
+def client_reactivate(request: HttpRequest, pk) -> HttpResponse:
+    client = get_object_or_404(Client.objects.for_organization(request.organization), pk=pk)
+    if not client.is_active:
+        client.is_active = True
+        client.save(update_fields=["is_active", "updated_at"])
+        messages.success(request, f"Cliente {client.name} reativado com sucesso.")
+    return redirect("core:client_detail", pk=client.pk)
+
+
 # ==============================================================================
 # Unidades (Sites)
 # ==============================================================================
@@ -132,6 +142,7 @@ def site_create(request: HttpRequest) -> HttpResponse:
     if request.method == "POST" and form.is_valid():
         site = form.save(commit=False)
         site.organization = request.organization
+        site.is_active = True
         site.save()
         messages.success(request, f"Unidade {site.name} cadastrada com sucesso.")
         return redirect("core:site_detail", pk=site.pk)
@@ -145,18 +156,21 @@ def site_create(request: HttpRequest) -> HttpResponse:
 @require_GET
 @tenant_login_required
 def site_detail(request: HttpRequest, pk) -> HttpResponse:
+    org = request.organization
     site = get_object_or_404(
-        Site.objects.for_organization(request.organization).select_related("client"),
+        Site.objects.for_organization(org).select_related("client"),
         pk=pk,
     )
-    assets = site.assets.order_by("-is_active", "name")
+    # Carrega todos os ativos da unidade sem truncamento para cálculo fiel pelos painéis de verticais
+    assets = list(site.assets.order_by("-is_active", "name"))
+    vertical_panels = vertical_registry.get_site_detail_panels(org, site, assets)
     return render(
         request,
         "core/sites/detail.html",
         {
             "site": site,
             "assets": assets,
-            "metadata_pretty": json.dumps(site.metadata or {}, ensure_ascii=False, indent=2),
+            "vertical_panels": vertical_panels,
         },
     )
 
@@ -192,6 +206,27 @@ def site_delete(request: HttpRequest, pk) -> HttpResponse:
     site.save(update_fields=["is_active", "updated_at"])
     messages.success(request, f"Unidade {site.name} desativada com sucesso.")
     return redirect("core:site_list")
+
+
+@require_POST
+@role_required(*MANAGEMENT_ROLES)
+def site_reactivate(request: HttpRequest, pk) -> HttpResponse:
+    site = get_object_or_404(
+        Site.objects.for_organization(request.organization).select_related("client"),
+        pk=pk,
+    )
+    if not site.client.is_active:
+        messages.error(
+            request,
+            "Não é possível reativar esta unidade enquanto o cliente vinculado estiver inativo.",
+        )
+        return redirect("core:site_detail", pk=site.pk)
+
+    if not site.is_active:
+        site.is_active = True
+        site.save(update_fields=["is_active", "updated_at"])
+        messages.success(request, f"Unidade {site.name} reativada com sucesso.")
+    return redirect("core:site_detail", pk=site.pk)
 
 
 # ==============================================================================
@@ -233,20 +268,38 @@ def asset_list(request: HttpRequest) -> HttpResponse:
 @require_http_methods(["GET", "POST"])
 @role_required(*MANAGEMENT_ROLES)
 def asset_create(request: HttpRequest) -> HttpResponse:
+    org = request.organization
     initial = {}
     if request.GET.get("site"):
         initial["site"] = request.GET["site"]
-    form = AssetForm(request.POST or None, organization=request.organization, initial=initial)
-    if request.method == "POST" and form.is_valid():
-        asset = form.save(commit=False)
-        asset.organization = request.organization
-        asset.save()
-        messages.success(request, f"Ativo {asset.name} cadastrado com sucesso.")
-        return redirect("core:asset_detail", pk=asset.pk)
+
+    data = request.POST or None
+    form = AssetForm(data, organization=org, initial=initial)
+    vertical_sections = vertical_registry.build_asset_form_sections(org, data=data, instance=None)
+
+    if request.method == "POST":
+        form_valid = form.is_valid()
+        verticals_valid = all(section.form.is_valid() for section in vertical_sections)
+        if form_valid and verticals_valid:
+            asset = form.save(commit=False)
+            asset.organization = org
+            asset.is_active = True
+            asset.metadata = vertical_registry.apply_asset_form_sections_to_metadata(
+                asset.metadata,
+                vertical_sections,
+            )
+            asset.save()
+            messages.success(request, f"Ativo {asset.name} cadastrado com sucesso.")
+            return redirect("core:asset_detail", pk=asset.pk)
+
     return render(
         request,
         "core/assets/form.html",
-        {"form": form, "page_title": "Novo Ativo"},
+        {
+            "form": form,
+            "vertical_sections": vertical_sections,
+            "page_title": "Novo Ativo",
+        },
     )
 
 
@@ -259,6 +312,7 @@ def asset_detail(request: HttpRequest, pk) -> HttpResponse:
         pk=pk,
     )
     compliance = get_asset_compliance_summary(asset)
+    vertical_panels = vertical_registry.get_asset_detail_panels(org, asset)
     recurrence_plans = list(
         RecurrencePlan.objects.for_organization(org)
         .select_related("checklist_template")
@@ -283,9 +337,9 @@ def asset_detail(request: HttpRequest, pk) -> HttpResponse:
         {
             "asset": asset,
             "compliance": compliance,
+            "vertical_panels": vertical_panels,
             "recurrence_plans": recurrence_plans,
             "recent_work_orders": recent_work_orders,
-            "metadata_pretty": json.dumps(asset.metadata or {}, ensure_ascii=False, indent=2),
         },
     )
 
@@ -293,16 +347,34 @@ def asset_detail(request: HttpRequest, pk) -> HttpResponse:
 @require_http_methods(["GET", "POST"])
 @role_required(*MANAGEMENT_ROLES)
 def asset_edit(request: HttpRequest, pk) -> HttpResponse:
-    asset = get_object_or_404(Asset.objects.for_organization(request.organization), pk=pk)
-    form = AssetForm(request.POST or None, instance=asset, organization=request.organization)
-    if request.method == "POST" and form.is_valid():
-        form.save()
-        messages.success(request, f"Ativo {asset.name} atualizado com sucesso.")
-        return redirect("core:asset_detail", pk=asset.pk)
+    org = request.organization
+    asset = get_object_or_404(Asset.objects.for_organization(org), pk=pk)
+    data = request.POST or None
+    form = AssetForm(data, instance=asset, organization=org)
+    vertical_sections = vertical_registry.build_asset_form_sections(org, data=data, instance=asset)
+
+    if request.method == "POST":
+        form_valid = form.is_valid()
+        verticals_valid = all(section.form.is_valid() for section in vertical_sections)
+        if form_valid and verticals_valid:
+            updated_asset = form.save(commit=False)
+            updated_asset.metadata = vertical_registry.apply_asset_form_sections_to_metadata(
+                asset.metadata,
+                vertical_sections,
+            )
+            updated_asset.save()
+            messages.success(request, f"Ativo {updated_asset.name} atualizado com sucesso.")
+            return redirect("core:asset_detail", pk=updated_asset.pk)
+
     return render(
         request,
         "core/assets/form.html",
-        {"form": form, "asset": asset, "page_title": f"Editar Ativo: {asset.name}"},
+        {
+            "form": form,
+            "vertical_sections": vertical_sections,
+            "asset": asset,
+            "page_title": f"Editar Ativo: {asset.name}",
+        },
     )
 
 
@@ -315,6 +387,31 @@ def asset_delete(request: HttpRequest, pk) -> HttpResponse:
     asset.save(update_fields=["is_active", "status", "updated_at"])
     messages.success(request, f"Ativo {asset.name} desativado com sucesso.")
     return redirect("core:asset_list")
+
+
+@require_POST
+@role_required(*MANAGEMENT_ROLES)
+def asset_reactivate(request: HttpRequest, pk) -> HttpResponse:
+    asset = get_object_or_404(
+        Asset.objects.for_organization(request.organization).select_related("site", "site__client"),
+        pk=pk,
+    )
+    if not asset.site.client.is_active or not asset.site.is_active:
+        messages.error(
+            request,
+            "Não é possível reativar este ativo enquanto a unidade ou o cliente vinculados estiverem inativos.",
+        )
+        return redirect("core:asset_detail", pk=asset.pk)
+
+    if not asset.is_active:
+        asset.is_active = True
+        update_fields = ["is_active", "updated_at"]
+        if asset.status == Asset.Status.INACTIVE:
+            asset.status = Asset.Status.ACTIVE
+            update_fields.append("status")
+        asset.save(update_fields=update_fields)
+        messages.success(request, f"Ativo {asset.name} reativado com sucesso.")
+    return redirect("core:asset_detail", pk=asset.pk)
 
 
 @require_GET

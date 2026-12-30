@@ -1,0 +1,37 @@
+{% with summary=panel.context.thermal_load %}
+<div class="rounded-xl border border-sky-200 bg-white p-5 shadow-sm">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+            <h2 class="text-base font-semibold text-slate-900">{{ panel.title }}</h2>
+            <p class="text-xs text-slate-500">Consolidado de ativos climatizados ativos nesta unidade (1 TR = 12.000 BTU/h)</p>
+        </div>
+        <span class="rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-semibold text-sky-800">PMOC</span>
+    </div>
+
+    {% if summary.equipment_count %}
+    <div class="grid gap-3 sm:grid-cols-3">
+        <div class="rounded-lg border border-slate-100 bg-slate-50 p-3">
+            <div class="text-xs text-slate-500">Equipamentos climatizados</div>
+            <div class="mt-1 text-xl font-bold text-slate-900">{{ summary.equipment_count }}</div>
+        </div>
+        <div class="rounded-lg border border-slate-100 bg-slate-50 p-3">
+            <div class="text-xs text-slate-500">Carga térmica total</div>
+            <div class="mt-1 text-xl font-bold text-slate-900">{{ summary.total_btu_formatted }} <span class="text-xs font-medium text-slate-500">BTU/h</span></div>
+        </div>
+        <div class="rounded-lg border border-sky-100 bg-sky-50/70 p-3">
+            <div class="text-xs text-sky-700">Capacidade equivalente</div>
+            <div class="mt-1 text-xl font-bold text-sky-950">{{ summary.total_tr_formatted }} <span class="text-xs font-semibold text-sky-700">TR</span></div>
+        </div>
+    </div>
+    {% if summary.equipment_without_btu_count %}
+    <p class="mt-3 text-xs text-amber-700">
+        Atenção: {{ summary.equipment_without_btu_count }} equipamento(s) PMOC ainda sem capacidade em BTU/h informada.
+    </p>
+    {% endif %}
+    {% else %}
+    <p class="text-sm text-slate-500">
+        Nenhum equipamento ativo com especificações PMOC cadastrado nesta unidade ainda.
+    </p>
+    {% endif %}
+</div>
+{% endwith %}

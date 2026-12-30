@@ -4,12 +4,13 @@ import json
 
 from django.contrib import messages
 from django.db import transaction
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from apps.core.decorators import role_required
 from apps.core.models import Membership
+from apps.verticals.registry import vertical_registry
 
 from .forms import ChecklistItemFormSet, ChecklistTemplateForm
 from .models import ChecklistTemplate
@@ -25,11 +26,42 @@ def checklist_list(request: HttpRequest) -> HttpResponse:
         .prefetch_related("items")
         .order_by("-is_active", "name")
     )
+    vertical_checklist_packs = vertical_registry.get_active_checklist_pack_plugins(
+        request.organization
+    )
     return render(
         request,
         "operations/checklists/list.html",
-        {"templates": templates},
+        {
+            "templates": templates,
+            "vertical_checklist_packs": vertical_checklist_packs,
+        },
     )
+
+
+@require_POST
+@role_required(*MANAGEMENT_ROLES)
+def checklist_install_pack(request: HttpRequest, vertical_key: str) -> HttpResponse:
+    org = request.organization
+    if not vertical_registry.is_enabled(org, vertical_key):
+        raise Http404("Pacote de checklist não disponível para esta organização.")
+    plugin = vertical_registry.get(vertical_key)
+    if plugin is None or not plugin.has_checklist_pack:
+        raise Http404("Pacote de checklist não encontrado.")
+
+    result = plugin.install_checklist_pack(org)
+    if result.created > 0:
+        messages.success(
+            request,
+            f"Pacote '{plugin.name}' instalado: {result.created} template(s) criado(s), "
+            f"{result.existing} já existente(s).",
+        )
+    else:
+        messages.info(
+            request,
+            f"Todos os {result.existing} template(s) do pacote '{plugin.name}' já estão instalados.",
+        )
+    return redirect("operations:checklist_list")
 
 
 @require_http_methods(["GET", "POST"])

@@ -52,10 +52,15 @@ class UserAdmin(BaseUserAdmin):
 
 @admin.register(Organization)
 class OrganizationAdmin(admin.ModelAdmin):
-    list_display = ("name", "slug", "document", "timezone", "is_active")
+    list_display = ("name", "slug", "document", "timezone", "has_logo_display", "is_active")
     list_filter = ("is_active",)
     search_fields = ("name", "slug", "document")
     prepopulated_fields = {"slug": ("name",)}
+    fields = ("name", "slug", "document", "timezone", "logo", "settings", "is_active")
+
+    @admin.display(boolean=True, description="Logo")
+    def has_logo_display(self, obj: Organization) -> bool:
+        return obj.has_logo
 
 
 @admin.register(Membership)

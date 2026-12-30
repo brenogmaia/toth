@@ -295,7 +295,7 @@ def test_bootstrap_dev_sample_data_operations_is_idempotent():
         RecurrencePlan.objects.count(),
         WorkOrder.objects.count(),
     )
-    assert first_counts == (1, 4, 1, 1)
+    assert first_counts == (3, 20, 1, 1)
 
     call_command("bootstrap_dev", "--with-sample-data")
     second_counts = (

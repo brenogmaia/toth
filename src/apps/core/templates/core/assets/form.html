@@ -24,6 +24,26 @@
             {% for err in field.errors %}<p class="mt-1 text-xs text-red-600">{{ err }}</p>{% endfor %}
         </div>
         {% endfor %}
+
+        {% for section in vertical_sections %}
+            {% if section.template_name %}
+                {% include section.template_name with section=section vform=section.form %}
+            {% else %}
+                <section class="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5">
+                    <h2 class="mb-3 text-base font-semibold text-slate-900">{{ section.title }}</h2>
+                    <div class="space-y-3">
+                        {% for field in section.form %}
+                        <div>
+                            <label for="{{ field.id_for_label }}" class="mb-1 block text-sm font-medium text-slate-700">{{ field.label }}</label>
+                            {{ field }}
+                            {% for err in field.errors %}<p class="mt-1 text-xs text-red-600">{{ err }}</p>{% endfor %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                </section>
+            {% endif %}
+        {% endfor %}
+
         <div class="flex items-center gap-3 pt-2">
             <button type="submit" class="rounded-lg bg-slate-900 px-5 py-2 text-sm font-semibold text-white hover:bg-slate-800">Salvar</button>
             <a href="{% url 'core:asset_list' %}" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancelar</a>

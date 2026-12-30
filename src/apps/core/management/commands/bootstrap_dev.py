@@ -7,6 +7,7 @@ from apps.core.models import Asset, Client, Membership, Organization, Site, User
 from apps.operations.models import ChecklistItem, ChecklistTemplate, RecurrencePlan, WorkOrder
 from apps.operations.services.timezones import get_organization_localdate
 from apps.operations.services.work_orders import create_work_order
+from apps.verticals.registry import vertical_registry
 
 
 class Command(BaseCommand):
@@ -90,6 +91,16 @@ class Command(BaseCommand):
             self._ensure_sample_data(organization)
 
     def _ensure_sample_data(self, organization: Organization) -> None:
+        # Ativa verticais registradas no catálogo de forma agnóstica se ainda não configuradas
+        org_settings = dict(organization.settings) if isinstance(organization.settings, dict) else {}
+        if "enabled_verticals" not in org_settings and vertical_registry.keys():
+            org_settings["enabled_verticals"] = vertical_registry.keys()
+            organization.settings = org_settings
+            organization.save(update_fields=["settings", "updated_at"])
+
+        for plugin in vertical_registry.get_active_checklist_pack_plugins(organization):
+            plugin.install_checklist_pack(organization)
+
         sample_phone_e164 = "+5511999990001"
         existing_phone = UserPhone.objects.select_related("user").filter(
             phone_e164=sample_phone_e164
